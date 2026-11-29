@@ -5,6 +5,8 @@ struct HomeView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var lf: LostFoundAPI
     @EnvironmentObject var shuttle: CircularShuttleService
+    @EnvironmentObject var cityBus: CityBusService
+    @State private var selectedCityBusID: String?
     @State private var selectedLostPinID: String?
     @State private var selectedMapQuest: Quest?
     @State private var selectedQuestGroup: QuestMapGroup?
@@ -195,7 +197,12 @@ struct HomeView: View {
                      userFocusSerial: userFocusSerial,
                      lostPins: lostPins, lostFocusID: store.lostPinID,
                      lostFocusSerial: store.lostFocusSerial,
-                     quests: quests, shuttle: shuttle,
+                     quests: quests, shuttle: shuttle, cityBus: cityBus,
+                     onCityBusSelect: { id in
+                         searchFocused = false
+                         clearMapSelection(); selectedQuestGroup = nil
+                         selectedCityBusID = id
+                     },
                      treasures: nearbyTreasures,
                      onTreasureSelect: { id in arLandmark = Landmark.all.first { $0.id == id } },
                      selectedQuestID: selectedMapQuest?.id, zoomRequest: zoomRequest,
@@ -203,6 +210,7 @@ struct HomeView: View {
                      onSelectAmenityBuilding: { building in focus(on: building, preserveFilter: true) },
                      onQuestSelect: { id in
                          searchFocused = false
+                         selectedCityBusID = nil
                          focusedBuilding = nil; selectedLostPinID = nil; store.closeSheet()
                          selectedMapQuest = store.quests.first { $0.id == id }
                      }, onQuestGroupSelect: { ids in
@@ -213,12 +221,14 @@ struct HomeView: View {
                          focus(on: building, preserveFilter: true)
                      }, onSelect: { id in
                          searchFocused = false
+                         selectedCityBusID = nil
                          selectedMapQuest = nil
                          focusedBuilding = nil
                          selectedLostPinID = nil
                          store.select(id)
                      }, onSelectLost: { id in
                          searchFocused = false
+                         selectedCityBusID = nil
                          selectedMapQuest = nil
                          focusedBuilding = nil
                          store.closeSheet()
@@ -240,6 +250,8 @@ struct HomeView: View {
             HomePlaceCard(place: place, detent: $placeSheet)
         } else if store.open { // 식당은 날짜별 아침·점심·저녁 식단 시트, 거점은 보관 물품 시트
             SheetView(detent: $placeSheet)
+        } else if let id = selectedCityBusID, let bus = cityBus.vehicles.first(where: { $0.id == id }) {
+            CityBusDetailCard(vehicle: bus, onClose: { selectedCityBusID = nil }).padding(12)
         }
     }
 
@@ -539,6 +551,7 @@ struct HomeView: View {
     }
 
     private func clearMapSelection() {
+        selectedCityBusID = nil
         selectedMapQuest = nil
         focusedBuilding = nil
         focusedAmenity = nil

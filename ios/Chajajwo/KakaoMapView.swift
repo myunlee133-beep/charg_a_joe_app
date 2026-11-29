@@ -19,6 +19,8 @@ struct KakaoMapView: UIViewRepresentable {
     let lostFocusSerial: Int
     var quests: [Quest] = []
     var shuttle: CircularShuttleService? = nil  // 셔틀 핀은 SwiftUI를 거치지 않고 위치가 바뀔 때 바로 옮긴다
+    var cityBus: CityBusService? = nil
+    var onCityBusSelect: ((String) -> Void)? = nil
     var treasures: [Landmark] = []          // 반경 안에 있는 미발견 보물. 그 자리에 여우가 돌아다닌다
     var onTreasureSelect: ((String) -> Void)? = nil
     var selectedQuestID: String? = nil
@@ -45,6 +47,7 @@ struct KakaoMapView: UIViewRepresentable {
         container.accessibilityTraits = [.allowsDirectInteraction]
         context.coordinator.createController(container)
         shuttle?.onPositionsChange = { [weak coordinator = context.coordinator] in coordinator?.shuttlesChanged() }
+        cityBus?.onPositionsChange = { [weak coordinator = context.coordinator] in coordinator?.cityBusesChanged() }
         return container
     }
 
@@ -89,6 +92,8 @@ struct KakaoMapView: UIViewRepresentable {
         private var questLeaderPois: [String: Poi] = [:]
         private var questLeaderOffsets: [String: CGPoint] = [:]
         private var shuttlePois: [String: Poi] = [:]
+        private let cityBusLayerID = "city-bus"
+        private var cityBusPois: [String: Poi] = [:]
         private let treasureLayerID = "treasure-fox"
         private var treasurePois: [String: Poi] = [:]
         private var treasureTapHandlers: [String: DisposableEventHandler] = [:]
@@ -148,7 +153,7 @@ struct KakaoMapView: UIViewRepresentable {
             (controller?.getView(viewName) as? KakaoMap)?.eventDelegate = nil
             controller?.resetEngine()
             controller = nil
-            pois.removeAll(); buildingPois.removeAll(); questPois.removeAll(); shuttlePois.removeAll(); treasurePois.removeAll()
+            pois.removeAll(); buildingPois.removeAll(); questPois.removeAll(); shuttlePois.removeAll(); cityBusPois.removeAll(); treasurePois.removeAll()
             questLeaderPois.removeAll(); questLeaderOffsets.removeAll(); questOffsets.removeAll()
             userDot = nil; userDirection = nil
         }
@@ -206,6 +211,8 @@ struct KakaoMapView: UIViewRepresentable {
             _ = manager.addLabelLayer(option: LabelLayerOptions(layerID: treasureLayerID, competitionType: .none,
                 competitionUnit: .symbolFirst, orderType: .rank, zOrder: 26000))
             manager.getLabelLayer(layerID: treasureLayerID)?.setClickable(true)
+            _ = manager.addLabelLayer(option: LabelLayerOptions(layerID: cityBusLayerID, competitionType: .none,
+                competitionUnit: .symbolFirst, orderType: .rank, zOrder: 24500))
             for (id, zOrder) in [(questLayerID, 22000), (shuttleLayerID, 24000)] {
                 _ = manager.addLabelLayer(option: LabelLayerOptions(layerID: id, competitionType: .none,
                     competitionUnit: .symbolFirst, orderType: .rank, zOrder: zOrder))
@@ -242,6 +249,7 @@ struct KakaoMapView: UIViewRepresentable {
             refreshLostPins(on: map, manager: manager)
             refreshQuests(on: map, manager: manager)
             refreshShuttles(on: map, manager: manager)
+            refreshCityBuses(on: map, manager: manager)
             refreshAmenities(on: map, manager: manager)
             refreshTreasureFoxes(manager: manager)
             if parent.selectedQuestID != lastQuestFocusID {
@@ -540,7 +548,7 @@ struct KakaoMapView: UIViewRepresentable {
         func poiDidTapped(kakaoMap: KakaoMap, layerID: String, poiID: String, position: MapPoint) {
             // Custom layers have their own precise handlers/hit areas. Only
             // resolve SDK base-map POIs against our offline campus catalog here.
-            guard ![self.layerID, questLayerID, questLeaderLayerID, lostLayerID, userLayerID, shuttleLayerID, treasureLayerID].contains(layerID) else { return }
+            guard ![self.layerID, questLayerID, questLeaderLayerID, lostLayerID, userLayerID, shuttleLayerID, cityBusLayerID, treasureLayerID].contains(layerID) else { return }
             let geo = position.wgsCoord
             let coordinate = CampusCoordinate(latitude: geo.latitude, longitude: geo.longitude)
             guard coordinate.isValid,
@@ -605,6 +613,57 @@ struct KakaoMapView: UIViewRepresentable {
                 shuttlePois[bus.id]?.position = point
                 shuttlePois[bus.id]?.orientation = bus.bearingRadians
                 shuttlePois[bus.id]?.show()
+            }
+        }
+
+        func cityBusesChanged() {
+            guard let map = controller?.getView(viewName) as? KakaoMap else { return }
+            refreshCityBuses(on: map, manager: map.getLabelManager())
+        }
+
+        /// 초록 바탕에 노선 번호를 쓴 시내버스 마커. 차량 식별(노선:차량ID)은 바뀌지 않는다.
+        private func refreshCityBuses(on map: KakaoMap, manager: LabelManager) {
+            guard let layer = manager.getLabelLayer(layerID: cityBusLayerID) else { return }
+            let vehicles = parent.cityBus?.vehicles ?? []
+            let ids = Set(vehicles.map(\.id))
+            for id in Array(cityBusPois.keys) where !ids.contains(id) {
+                layer.removePoi(poiID: "city-bus-\(id)"); cityBusPois.removeValue(forKey: id)
+            }
+            guard map.zoomLevel >= Self.minShuttleLevel else {
+                for poi in cityBusPois.values { poi.hide() }
+                return
+            }
+            for bus in vehicles {
+                let styleID = "city-bus-\(bus.route.number)"
+                if !addedStyles.contains(styleID) {
+                    manager.addPoiStyle(PoiStyle(styleID: styleID, styles: [PerLevelPoiStyle(
+                        iconStyle: PoiIconStyle(symbol: Self.cityBusImage(bus.route.number), anchorPoint: CGPoint(x: 0.5, y: 0.5)), level: 0)]))
+                    addedStyles.insert(styleID)
+                }
+                let point = MapPoint(longitude: bus.coordinate.longitude, latitude: bus.coordinate.latitude)
+                if cityBusPois[bus.id] == nil {
+                    // 탭은 selectMapContent에서 직접 판정한다(분실물 핀과 같은 방식).
+                    let option = PoiOptions(styleID: styleID, poiID: "city-bus-\(bus.id)")
+                    option.rank = 410; option.clickable = false
+                    cityBusPois[bus.id] = layer.addPoi(option: option, at: point)
+                }
+                cityBusPois[bus.id]?.position = point
+                cityBusPois[bus.id]?.show()
+            }
+        }
+
+        static func cityBusImage(_ number: String) -> UIImage {
+            let text = NSAttributedString(string: number, attributes: [
+                .font: UIFont.systemFont(ofSize: 12, weight: .heavy), .foregroundColor: UIColor.white])
+            let size = CGSize(width: ceil(text.size().width) + 26, height: 22)
+            let format = UIGraphicsImageRendererFormat(); format.scale = 2  // 다른 지도 핀과 같은 배율
+            return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                let shape = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1), cornerRadius: 10)
+                UIColor(red: 0x16 / 255, green: 0x84 / 255, blue: 0x48 / 255, alpha: 1).setFill(); shape.fill()
+                UIColor.white.setStroke(); shape.lineWidth = 1.5; shape.stroke()
+                UIImage(systemName: "bus.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold))?
+                    .withTintColor(.white, renderingMode: .alwaysOriginal).draw(at: CGPoint(x: 6, y: 5))
+                text.draw(at: CGPoint(x: 20, y: (size.height - text.size().height) / 2))
             }
         }
 
@@ -781,6 +840,13 @@ struct KakaoMapView: UIViewRepresentable {
                 }
                 .filter { $0.1 <= radius }
                 .min { $0.1 < $1.1 }
+            // 시내버스 마커는 가장 위 레이어라 먼저 판정한다. 마커 가로폭을 감안해 반경을 넓힌다.
+            if kakaoMap.zoomLevel >= Self.minShuttleLevel, let busHit = (parent.cityBus?.vehicles ?? [])
+                .map({ ($0.id, dist((probe.latitude, probe.longitude), ($0.coordinate.latitude, $0.coordinate.longitude))) })
+                .filter({ $0.1 <= radius * 1.5 })
+                .min(by: { $0.1 < $1.1 }) {
+                parent.onCityBusSelect?(busHit.0); return
+            }
             let lostHit = parent.lostPins
                 .map { ($0.id, dist((probe.latitude, probe.longitude), ($0.latitude, $0.longitude))) }
                 .filter { $0.1 <= radius }

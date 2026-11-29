@@ -29,6 +29,7 @@ struct ContentView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var shuttle = CircularShuttleService()
+    @StateObject private var cityBus = CityBusService()
     #if DEBUG
     @State private var previewDirections = false
     #endif
@@ -56,6 +57,7 @@ struct ContentView: View {
             .background(Color.cjSurface.shadow(color: .black.opacity(0.06), radius: 5, y: -2).ignoresSafeArea(edges: .bottom))
         }
         .environmentObject(shuttle)
+        .environmentObject(cityBus)
         #if DEBUG
         .fullScreenCover(isPresented: $previewDirections) {
             if ProcessInfo.processInfo.arguments.contains("-preview-building-directions") {
@@ -92,7 +94,10 @@ struct ContentView: View {
         }
         .animation(.easeOut(duration: 0.25), value: store.toastText)
         .task(id: shouldTrackShuttle) {
-            if shouldTrackShuttle { await shuttle.run() }
+            guard shouldTrackShuttle else { return }
+            async let campus: Void = shuttle.run()
+            async let city: Void = cityBus.run()
+            _ = await (campus, city)
         }
         .task { await store.refreshDining() }
         .onChange(of: scenePhase) { _, phase in

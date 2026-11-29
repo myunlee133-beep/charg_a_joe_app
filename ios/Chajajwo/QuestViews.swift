@@ -435,6 +435,7 @@ struct ShuttleStatusContent: View {
             Text("위치는 노선도 좌표를 도로 위에 보정한 추정치예요. 도착예정시간은 현재 데이터에서 제공하지 않아요.")
                 .font(.caption).foregroundStyle(Color.cjSub)
             if shuttle.heldCount > 0 { Text("불확실한 위치 \(shuttle.heldCount)건 확인 중").font(.caption).foregroundStyle(Color.cjSub) }
+            CityBusStatusList().padding(.top, 4)
         }
     }
 }

@@ -13,6 +13,7 @@ extension Color {
     static let cjBlue = Color(hex: 0x1e7be0)
     static let cjBerry = Color(hex: 0xa63d66)
     static let cjShuttle = Color(hex: 0x365fc7)
+    static let cjCityBus = Color(hex: 0x168448)  // 서울 간선·지선 초록 버스
     /// Keep text, surfaces, and borders in the same system appearance.
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         func uiColor(_ hex: UInt32) -> UIColor {
