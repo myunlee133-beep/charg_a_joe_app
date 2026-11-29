@@ -7,10 +7,14 @@ struct BuildingFoodCards: View {
     @EnvironmentObject private var store: Store
     @State private var filter = "전체"
     private var restaurants: [Place] { Place.all.filter { $0.type == .food && $0.building == building.buildingNumberLabel } }
+    /// Everyday shops shown next to food: convenience stores, pharmacies, banks/ATMs.
+    private var shops: [CampusAmenity] {
+        CampusAmenities.inBuilding(building).filter { [.convenience, .pharmacy, .bank].contains($0.kind) }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("공간 종류", selection: $filter) { ForEach(["전체", "식당", "카페"], id: \.self) { Text($0) } }.pickerStyle(.segmented)
-            if filter != "카페" {
+            Picker("공간 종류", selection: $filter) { ForEach(["전체", "식당", "카페", "편의시설"], id: \.self) { Text($0) } }.pickerStyle(.segmented)
+            if filter == "전체" || filter == "식당" {
                 ForEach(restaurants) { restaurant in
                     Button { onRestaurant(restaurant) } label: {
                         BuildingSurface {
@@ -27,7 +31,7 @@ struct BuildingFoodCards: View {
                     }.buttonStyle(.plain).accessibilityIdentifier("restaurant.\(restaurant.id)")
                 }
             }
-            if filter != "식당" {
+            if filter == "전체" || filter == "카페" {
                 ForEach(PlaceDirectory.venues(in: building)) { venue in
                     NavigationLink { CafeMenuView(venue: venue) } label: {
                         BuildingSurface {
@@ -46,7 +50,14 @@ struct BuildingFoodCards: View {
                     }.buttonStyle(.plain).accessibilityIdentifier("venue.\(venue.id)")
                 }
             }
-            if restaurants.isEmpty && PlaceDirectory.venues(in: building).isEmpty {
+            if filter == "전체" || filter == "편의시설" {
+                ForEach(shops) { amenity in
+                    NavigationLink { CampusAmenityDetailView(amenity: amenity) } label: {
+                        BuildingSurface(padding: 0) { CampusAmenityRow(amenity: amenity) }
+                    }.buttonStyle(.plain).accessibilityIdentifier("shop.\(amenity.id)")
+                }
+            }
+            if restaurants.isEmpty && PlaceDirectory.venues(in: building).isEmpty && shops.isEmpty {
                 BuildingEmptyCard(symbol: "cup.and.saucer", title: "등록된 매장 정보가 없어요", text: "교내 카페 전체 목록에서 다른 공간을 찾아보세요.")
             }
             NavigationLink { CafeDirectoryView() } label: { Text("교내 카페 전체 보기  ›").font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
@@ -112,66 +123,6 @@ struct BuildingIndoorView: View {
     }
 }
 
-struct CampusSpaceRecommendationsView: View {
-    let building: CampusBuilding
-    @EnvironmentObject private var planner: CampusPlannerStore
-    @State private var kind = "전체"
-    private var nextClass: CampusClass? { CampusPlanning.nextClass(planner.data.classes, on: Date(), calendar: CampusPlanning.calendar) }
-    private var spaces: [CampusSpace] {
-        CampusSpace.all.filter { (kind == "전체" || $0.kind == kind) && $0.building.coordinate.distance(to: building.coordinate) <= 700 }
-            .sorted {
-                let a = $0.building.coordinate.distance(to: building.coordinate), b = $1.building.coordinate.distance(to: building.coordinate)
-                return a == b ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : a < b
-            }
-    }
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                BuildingSurface {
-                    VStack(alignment: .leading, spacing: 9) {
-                        if let nextClass {
-                            let remaining = nextClass.startMinute - CampusPlanning.minute(of: Date(), calendar: CampusPlanning.calendar)
-                            Label("다음 수업까지 \(remaining)분", systemImage: "calendar.badge.clock").font(.headline)
-                            Text("\(nextClass.title) · \(nextClass.buildingNumber.isEmpty ? "위치 미등록" : nextClass.buildingNumber + "동 " + nextClass.room)").font(.subheadline).foregroundStyle(.secondary)
-                        } else {
-                            Label(planner.data.classes.isEmpty ? "시간표와 함께 공간을 찾아보세요" : "오늘 남은 수업이 없어요", systemImage: "sparkles").font(.headline)
-                            Text("이 건물과 주변에 공식 등록된 공간을 모았어요.").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Picker("공간 종류", selection: $kind) { ForEach(["전체", "카페", "도서·학습", "라운지"], id: \.self) { Text($0) } }.pickerStyle(.segmented)
-                ForEach(Array(spaces.prefix(16))) { space in
-                    BuildingSurface {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack(alignment: .top, spacing: 12) {
-                                Image(systemName: space.kind == "카페" ? "cup.and.saucer" : "books.vertical").font(.title2).foregroundStyle(BuildingDesign.green).frame(width: 42, height: 52)
-                                VStack(alignment: .leading, spacing: 7) {
-                                    Text(space.name).font(.headline)
-                                    Text(space.locationLabel).font(.subheadline).foregroundStyle(.secondary)
-                                    Text(space.building.id == building.id ? "이 건물 안" : "건물 간 직선거리 약 \(Int((space.building.coordinate.distance(to: building.coordinate) / 10).rounded()) * 10)m")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            HStack(spacing: 16) {
-                                NavigationLink { CampusTaskEditorView(building: space.building, presetTitle: space.name + " 이용하기", presetLocation: space.locationLabel) } label: { Label("할 일 추가", systemImage: "plus").font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
-                                Spacer()
-                                if let url = space.building.directionsURL { DirectionsButton(destination: url, name: space.name) { Label("길찾기", systemImage: "location").font(.subheadline.weight(.semibold)).frame(minHeight: 44) } }
-                            }
-                        }
-                    }
-                }
-                if spaces.isEmpty { BuildingEmptyCard(symbol: "magnifyingglass", title: "등록된 공간이 없어요", text: "다른 종류를 선택해 보세요.") }
-                Text("공식 등록 공간을 거리순으로 안내해요. 좌석·콘센트·정숙도는 확인되지 않았으며, 직선거리는 실제 보행거리와 달라요.").font(.caption).foregroundStyle(.secondary)
-                if let nextClass, let destination = CampusBuildingCatalog.all.first(where: { $0.number == nextClass.buildingNumber }) {
-                    NavigationLink { BuildingDirectionsView(origin: building, destination: destination) } label: {
-                        BuildingSurface { Label("이용 후 다음 수업으로 길찾기", systemImage: "figure.walk").font(.headline).frame(minHeight: 44) }
-                    }.buttonStyle(.plain)
-                }
-            }.padding(18)
-        }.background(BuildingDesign.canvas).navigationTitle("공강 공간 추천").navigationBarTitleDisplayMode(.inline)
-    }
-}
-
 struct CampusScheduleRouteView: View {
     let building: CampusBuilding
     @EnvironmentObject private var planner: CampusPlannerStore
@@ -203,7 +154,7 @@ struct CampusScheduleRouteView: View {
                         Label("다음 수업까지 길찾기", systemImage: "figure.walk").font(.headline).frame(maxWidth: .infinity, minHeight: 54)
                             .background(BuildingDesign.green, in: Capsule()).foregroundStyle(.white)
                     }
-                } else { NavigationLink("시간표 등록·수정") { CampusTimetableView(building: building) }.frame(minHeight: 44) }
+                } else { NavigationLink("시간표 등록·수정") { CampusTimetableView() }.frame(minHeight: 44) }
             }.padding(18)
         }.background(BuildingDesign.canvas).navigationTitle("일정 연동 길찾기").navigationBarTitleDisplayMode(.inline)
     }

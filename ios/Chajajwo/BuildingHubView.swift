@@ -5,19 +5,16 @@ struct BuildingExplorerSheet: View {
     var onRestaurant: (Place) -> Void
     var onDirections: () -> Void
     var onHeightChange: (CGFloat) -> Void = { _ in }
-    var showTasksOnOpen = false
     var initialKind: CampusAmenityKind? = nil
     var initialAmenity: CampusAmenity? = nil
     @Environment(\.dismiss) private var dismiss
     @StateObject private var planner = CampusPlannerStore.shared
     @State private var detent: PresentationDetent = .fraction(0.68)
-    @State private var showingTasks = false
     @State private var showingAmenity = false
 
     var body: some View {
         NavigationStack {
             BuildingOverviewView(building: building, onRestaurant: onRestaurant, onDirections: onDirections, initialKind: initialKind)
-                .navigationDestination(isPresented: $showingTasks) { CampusTaskListView(building: building) }
                 .navigationDestination(isPresented: $showingAmenity) {
                     if let initialAmenity { CampusAmenityDetailView(amenity: initialAmenity) }
                 }
@@ -36,24 +33,19 @@ struct BuildingExplorerSheet: View {
         .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.68)))
         .presentationDragIndicator(.visible).presentationCornerRadius(28)
         .onAppear {
-            showingTasks = showTasksOnOpen
             showingAmenity = initialAmenity != nil
             if initialAmenity != nil || initialKind != nil { detent = .large }
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-preview-place-building") { detent = .large }
             #endif
         }
-        .onChange(of: showTasksOnOpen) { _, value in if value { showingTasks = true } }
-        .alert("방문 알림", isPresented: Binding(get: { planner.message != nil }, set: { if !$0 { planner.message = nil } })) {
-            Button("확인", role: .cancel) { planner.message = nil }
-        } message: { Text(planner.message ?? "") }
     }
 }
 
 private enum BuildingHubTab: String, CaseIterable {
-    case home, facilities, food, guide
-    var title: String { switch self { case .home: "홈"; case .facilities: "시설정보"; case .food: "식당·카페"; case .guide: "이용안내" } }
-    var identifier: String { switch self { case .home: "building.home"; case .facilities: "building.floors"; case .food: "building.food"; case .guide: "building.guide" } }
+    case facilities, food, guide
+    var title: String { switch self { case .facilities: "시설정보"; case .food: "식당·카페·편의시설"; case .guide: "이용 안내" } }
+    var identifier: String { switch self { case .facilities: "building.floors"; case .food: "building.food"; case .guide: "building.guide" } }
 }
 
 struct BuildingOverviewView: View {
@@ -61,14 +53,12 @@ struct BuildingOverviewView: View {
     var onRestaurant: (Place) -> Void
     var onDirections: () -> Void
     @EnvironmentObject private var planner: CampusPlannerStore
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var tab = BuildingHubTab.home
+    @State private var tab = BuildingHubTab.facilities
     @State private var amenityKind: CampusAmenityKind?
 
     init(building: CampusBuilding, onRestaurant: @escaping (Place) -> Void, onDirections: @escaping () -> Void, initialKind: CampusAmenityKind? = nil) {
         self.building = building; self.onRestaurant = onRestaurant; self.onDirections = onDirections
         _amenityKind = State(initialValue: initialKind)
-        _tab = State(initialValue: initialKind == nil ? .home : .facilities)
     }
 
     var body: some View {
@@ -82,7 +72,6 @@ struct BuildingOverviewView: View {
                 Section {
                     VStack(spacing: 18) {
                         switch tab {
-                        case .home: home
                         case .facilities: BuildingFacilityTab(building: building, kind: $amenityKind)
                         case .food: BuildingFoodCards(building: building, onRestaurant: onRestaurant)
                         case .guide: guide
@@ -124,7 +113,7 @@ struct BuildingOverviewView: View {
                             Text(option.title).font(.subheadline.weight(tab == option ? .bold : .medium)).fixedSize()
                             Capsule().fill(tab == option ? BuildingDesign.green : .clear).frame(height: 3)
                         }
-                        .frame(minWidth: 82).padding(.top, 15).padding(.horizontal, 3)
+                        .frame(minWidth: 72).padding(.top, 15).padding(.horizontal, 3)
                         .foregroundStyle(tab == option ? BuildingDesign.green : Color.secondary)
                     }
                     .buttonStyle(.plain).accessibilityIdentifier(option.identifier)
@@ -134,82 +123,6 @@ struct BuildingOverviewView: View {
         }
         .scrollIndicators(.hidden).background(Color(uiColor: .systemBackground))
         .overlay(alignment: .bottom) { BuildingDesign.line.frame(height: 1) }
-    }
-
-    private var home: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if !CampusAmenities.inBuilding(building).isEmpty {
-                BuildingSurface {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack { Text("이 건물에서 찾을 수 있어요").font(.headline); Spacer() }
-                        BuildingAmenityBadges(building: building) { kind in amenityKind = kind; tab = .facilities }
-                        Button { amenityKind = nil; tab = .facilities } label: {
-                            HStack { Text("층별 시설 \(CampusAmenities.inBuilding(building).count)곳 모두 보기"); Spacer(); Image(systemName: "arrow.right") }
-                                .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
-                        }.accessibilityIdentifier("building.all-facilities")
-                    }
-                }
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 2), spacing: 12) {
-                NavigationLink { CampusTaskListView(building: building) } label: {
-                    feature("할 일 & 알림", subtitle: "일정 관리, 방문 알림", symbol: "checklist")
-                }.accessibilityIdentifier("building.tasks")
-                NavigationLink { CampusSpaceRecommendationsView(building: building) } label: {
-                    feature("공강 공간 추천", subtitle: "내 일정에 맞는 공간", symbol: "sparkles")
-                }.accessibilityIdentifier("building.spaces")
-                NavigationLink { BuildingIndoorView(building: building) } label: {
-                    feature("내부 공간 찾기", subtitle: "층과 호실 안내", symbol: "mappin.and.ellipse")
-                }.accessibilityIdentifier("building.indoor")
-                NavigationLink { BuildingFacilityStatusView(building: building) } label: {
-                    feature("시설 현황", subtitle: "운영시간 · 정보 확인", symbol: "chart.bar.xaxis")
-                }.accessibilityIdentifier("building.status")
-            }.buttonStyle(.plain)
-            upcomingTasks
-            NavigationLink { CampusTimetableView(building: building) } label: {
-                BuildingSurface {
-                    HStack(spacing: 12) {
-                        Image(systemName: "calendar").font(.title2).foregroundStyle(BuildingDesign.green)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("내 시간표").font(.headline).foregroundStyle(.primary)
-                            Text(planner.data.classes.isEmpty ? "수업을 등록하고 방문 시간을 찾아보세요" : "등록한 수업 \(planner.data.classes.count)개 · 방문 추천 시간 보기")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 4); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }.buttonStyle(.plain).accessibilityIdentifier("building.timetable")
-        }
-    }
-
-    private func feature(_ title: String, subtitle: String, symbol: String) -> some View {
-        BuildingSurface(padding: 14) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 23)).foregroundStyle(BuildingDesign.green).frame(width: 25)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.subheadline.weight(.bold)).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }.frame(maxWidth: .infinity, minHeight: 63, alignment: .leading)
-        }
-    }
-
-    private var upcomingTasks: some View {
-        BuildingSurface {
-            VStack(alignment: .leading, spacing: 13) {
-                HStack {
-                    Label("다가오는 할 일", systemImage: "bell").font(.headline)
-                    Spacer()
-                    NavigationLink("전체 보기") { CampusTaskListView(building: building) }.font(.caption)
-                }
-                let tasks = Array(planner.tasks(in: building).prefix(2))
-                if tasks.isEmpty {
-                    Text("이 건물에서 할 일을 기록해 두세요.").font(.subheadline).foregroundStyle(.secondary)
-                    NavigationLink { CampusTaskEditorView(building: building) } label: { Label("할 일 추가", systemImage: "plus").font(.subheadline.weight(.semibold)).frame(minHeight: 44) }
-                } else {
-                    ForEach(tasks) { task in CampusTaskRow(task: task) }
-                }
-            }
-        }
     }
 
     private var guide: some View {
@@ -224,9 +137,15 @@ struct BuildingOverviewView: View {
                     }
                 }
             }.buttonStyle(.plain)
-            NavigationLink { CampusTimetableView(building: building, initialRecommendations: true) } label: {
-                BuildingSurface { Label("내 시간표로 방문 시간 찾기", systemImage: "calendar.badge.clock").font(.headline).frame(minHeight: 44) }
-            }.buttonStyle(.plain)
+            NavigationLink { BuildingIndoorView(building: building) } label: {
+                BuildingSurface { Label("내부 공간 찾기 · 층과 호실 안내", systemImage: "mappin.and.ellipse").font(.headline).frame(minHeight: 44) }
+            }.buttonStyle(.plain).accessibilityIdentifier("building.indoor")
+            NavigationLink { BuildingFacilityStatusView(building: building) } label: {
+                BuildingSurface { Label("시설 현황 · 운영시간 확인", systemImage: "chart.bar.xaxis").font(.headline).frame(minHeight: 44) }
+            }.buttonStyle(.plain).accessibilityIdentifier("building.status")
+            NavigationLink { CampusTimetableView() } label: {
+                BuildingSurface { Label(planner.data.classes.isEmpty ? "내 시간표 등록" : "내 시간표 · 수업 \(planner.data.classes.count)개", systemImage: "calendar").font(.headline).frame(minHeight: 44) }
+            }.buttonStyle(.plain).accessibilityIdentifier("building.timetable")
             NavigationLink { CampusScheduleRouteView(building: building) } label: {
                 BuildingSurface { Label("내 일정과 건물 간 동선 확인", systemImage: "point.topleft.down.to.point.bottomright.curvepath").font(.headline).frame(minHeight: 44) }
             }.buttonStyle(.plain)

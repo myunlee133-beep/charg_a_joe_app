@@ -14,12 +14,13 @@ final class PlaceDiscoveryUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 20)); search.tap(); search.typeText("63")
         let hall = app.buttons["building-result-snu-80"]
         XCTAssertTrue(hall.waitForExistence(timeout: 10)); hall.tap()
-        XCTAssertTrue(app.buttons["expand-building-details"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["building.kind.pharmacy"].exists)
-        capture(app, largeText ? "amenity-large-01-preview" : "amenity-01-building-preview")
-        app.buttons["building.kind.pharmacy"].tap()
-        let pharmacy = app.buttons["amenity.snu-amenity-196"]
         XCTAssertTrue(app.buttons["building-explorer.close"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["building.floors"].isSelected)
+        let pharmacyFilter = app.buttons["amenity-category.pharmacy"]
+        for _ in 0..<4 where !pharmacyFilter.isHittable { app.swipeUp() }
+        capture(app, largeText ? "amenity-large-01-preview" : "amenity-01-building-preview")
+        pharmacyFilter.tap()
+        let pharmacy = app.buttons["amenity.snu-amenity-196"]
         for _ in 0..<7 where !pharmacy.isHittable { app.swipeUp() }
         XCTAssertTrue(pharmacy.exists)
         capture(app, largeText ? "amenity-large-02-floor" : "amenity-02-pharmacy-floor")
@@ -132,28 +133,30 @@ final class PlaceDiscoveryUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-preview-place-building", "63"]
         app.launch()
-        XCTAssertTrue(app.buttons["building.home"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["building.floors"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.images["학생회관 공식 건물 사진"].exists)
-        capture(app, "reference-01-student-hall-home")
+        XCTAssertFalse(app.buttons["building.tasks"].exists)
+        XCTAssertFalse(app.buttons["building.spaces"].exists)
+        capture(app, "reference-01-student-hall-facilities")
         let favorite = app.buttons["building.favorite"]
         let before = favorite.label; favorite.tap(); XCTAssertNotEqual(before, favorite.label)
-        let status = app.buttons["building.status"]
-        if !status.isHittable { app.swipeUp() }
-        status.tap()
-        XCTAssertTrue(app.staticTexts["실시간 정보 연결 전"].waitForExistence(timeout: 5))
-        capture(app, "reference-02-facility-status")
-        app.navigationBars.buttons.firstMatch.tap()
         app.buttons["building.food"].tap()
         capture(app, "reference-03-student-hall-food")
         app.buttons["building.guide"].tap()
         capture(app, "reference-04-guide")
+        let status = app.buttons["building.status"]
+        for _ in 0..<3 where !status.isHittable { app.swipeUp() }
+        status.tap()
+        XCTAssertTrue(app.staticTexts["실시간 정보 연결 전"].waitForExistence(timeout: 5))
+        capture(app, "reference-02-facility-status")
     }
 
-    func testTimetableAndTasksPersistAcrossLaunches() {
+    func testTimetablePersistsAcrossLaunches() {
         let app = XCUIApplication()
         app.launchArguments = ["-preview-place-building", "63"]
         app.launch()
-        XCTAssertTrue(app.buttons["building.home"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["building.guide"].waitForExistence(timeout: 20))
+        app.buttons["building.guide"].tap()
         let timetable = app.buttons["building.timetable"]
         for _ in 0..<4 where !timetable.isHittable { app.swipeUp() }
         timetable.tap()
@@ -163,20 +166,13 @@ final class PlaceDiscoveryUITests: XCTestCase {
         app.textFields["class.building"].tap(); app.textFields["class.building"].typeText("64")
         app.buttons["class.save"].tap()
         XCTAssertTrue(app.staticTexts["UI 검증 수업"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["방문 추천 시간"].exists)
         capture(app, "reference-05-timetable")
-        app.buttons["방문 추천 시간"].tap()
-        capture(app, "reference-06-visit-time")
-        app.navigationBars.buttons.firstMatch.tap()
-        let tasks = app.buttons["building.tasks"]
-        for _ in 0..<3 where !tasks.isHittable { app.swipeDown() }
-        tasks.tap(); app.buttons["planner.add-task"].tap()
-        app.textFields["task.title"].tap(); app.textFields["task.title"].typeText("UI 검증 방문")
-        app.buttons["task.save"].tap()
-        XCTAssertTrue(app.staticTexts["UI 검증 방문"].waitForExistence(timeout: 5))
-        capture(app, "reference-07-tasks")
         app.terminate(); app.launch()
-        XCTAssertTrue(app.buttons["building-explorer.close"].waitForExistence(timeout: 15))
-        for _ in 0..<4 where !app.staticTexts["UI 검증 방문"].exists { app.swipeUp() }
-        XCTAssertTrue(app.staticTexts["UI 검증 방문"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["building.guide"].waitForExistence(timeout: 20))
+        app.buttons["building.guide"].tap()
+        for _ in 0..<4 where !timetable.isHittable { app.swipeUp() }
+        timetable.tap()
+        XCTAssertTrue(app.staticTexts["UI 검증 수업"].waitForExistence(timeout: 10))
     }
 }

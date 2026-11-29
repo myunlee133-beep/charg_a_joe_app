@@ -17,7 +17,6 @@ struct HomeView: View {
     @State private var amenityKind: CampusAmenityKind?
     @State private var buildingAmenityKind: CampusAmenityKind?
     @State private var explorerHeight: CGFloat = 0
-    @State private var openVisitTasks = false
     @State private var pendingBuildingRoute: CampusBuilding?
     @State private var buildingDirectionsRequest: BuildingDirectionsRequest?
     @State private var focusSerial = 0
@@ -102,7 +101,6 @@ struct HomeView: View {
         }
         .sheet(item: $exploredBuilding, onDismiss: {
             explorerHeight = 0
-            openVisitTasks = false
             focusedAmenity = nil
             if let building = pendingBuildingRoute {
                 pendingBuildingRoute = nil
@@ -117,7 +115,7 @@ struct HomeView: View {
             }, onDirections: {
                 pendingBuildingRoute = building
                 exploredBuilding = nil
-            }, onHeightChange: { explorerHeight = $0 }, showTasksOnOpen: openVisitTasks,
+            }, onHeightChange: { explorerHeight = $0 },
                initialKind: buildingAmenityKind, initialAmenity: focusedAmenity)
         }
         .sheet(item: $selectedQuestGroup) { group in
@@ -141,7 +139,6 @@ struct HomeView: View {
             if scenePhase == .active && store.tab == .home { userLocation.start() }
             Task { await lf.prepare() }
             if let id = store.lostPinID { selectedLostPinID = id }
-            openPendingVisit()
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-preview-map-selected") { selectedMapQuest = store.quests.first }
             if ProcessInfo.processInfo.arguments.contains("-preview-map-building-center") { store.homeFilter = .food }
@@ -159,7 +156,6 @@ struct HomeView: View {
             #endif
         }
         .onChange(of: store.lostPinID) { _, newValue in selectedLostPinID = newValue }
-        .onReceive(NotificationCenter.default.publisher(for: CampusVisitNotifications.selected)) { _ in openPendingVisit() }
         .onDisappear { userLocation.stop(); pendingUserFocus = false }
         .onChange(of: store.tab) { _, tab in
             if tab == .home && scenePhase == .active { userLocation.start() }
@@ -236,8 +232,6 @@ struct HomeView: View {
     @ViewBuilder private var bottomContent: some View {
         if let quest = selectedMapQuest {
             MapQuestPreview(quest: quest, onClose: { selectedMapQuest = nil }).padding(12)
-        } else if let building = focusedBuilding {
-            buildingCard(building)
         } else if browsingAmenities {
             amenityBrowser
         } else if let id = selectedLostPinID, let pin = lf.pins.first(where: { $0.id == id }) {
@@ -553,7 +547,6 @@ struct HomeView: View {
     }
 
     private func focus(on building: CampusBuilding, preserveFilter: Bool = false) {
-        openVisitTasks = false
         searchFocused = false
         clearMapSelection()
         selectedQuestGroup = nil
@@ -569,54 +562,7 @@ struct HomeView: View {
         buildingAmenityKind = browsingAmenities ? amenityKind : nil
         focusSerial += 1  // Repeat taps on the same building still recenter the camera.
         query = ""        // Close results so the map location is clearly visible.
-    }
-
-    private func openPendingVisit() {
-        guard let id = UserDefaults.standard.string(forKey: CampusVisitNotifications.pendingKey),
-              let building = CampusBuildingCatalog.all.first(where: { $0.id == id }) else { return }
-        UserDefaults.standard.removeObject(forKey: CampusVisitNotifications.pendingKey)
-        store.tab = .home; store.showDining = false
-        focus(on: building, preserveFilter: true)
-        exploredBuilding = building
-        openVisitTasks = true
-    }
-
-    private func buildingCard(_ building: CampusBuilding) -> some View {
-        SwipeSheet(detent: $placeSheet) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(building.buildingNumberLabel).font(.caption.weight(.bold)).foregroundStyle(BuildingDesign.green)
-                    Text(building.name).font(.headline).accessibilityAddTraits(.isHeader)
-                    if let english = building.details?.englishName { Text(english).font(.caption).foregroundStyle(Color.cjSub) }
-                }
-                Spacer()
-                Button { focusedBuilding = nil } label: {
-                    Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Color.cjSub)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityLabel("건물 상세정보 닫기")
-                .accessibilityIdentifier("close-building-details")
-            }
-        } content: {
-            BuildingAmenityBadges(building: building) { kind in buildingAmenityKind = kind; exploredBuilding = building }
-            HStack(spacing: 10) {
-                Button { exploredBuilding = building } label: {
-                    Label("건물 상세", systemImage: "square.3.layers.3d")
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(Color.cjTeal, in: RoundedRectangle(cornerRadius: 12))
-                        .foregroundStyle(.white)
-                }
-                .accessibilityIdentifier("expand-building-details")
-                if let url = building.directionsURL {
-                    DirectionsButton(destination: url, name: building.name) {
-                        Label("길찾기", systemImage: "arrow.triangle.turn.up.right.diamond")
-                            .frame(minWidth: 90, minHeight: 48)
-                            .background(Color.cjInset, in: RoundedRectangle(cornerRadius: 12))
-                    }
-                }
-            }
-            .font(.subheadline.weight(.semibold))
-        }
+        exploredBuilding = building  // Open the photo hub directly; no intermediate card.
     }
 
     private func lostPinCard(_ pin: LostFoundMapPin) -> some View {

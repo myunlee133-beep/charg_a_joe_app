@@ -10,7 +10,7 @@ struct ChajajwoApp: App {
 
     init() {
         KakaoMapView.initSDK()
-        UNUserNotificationCenter.current().delegate = CampusVisitNotifications.shared
+        RetiredVisitReminders.retire()
     }
 
     var body: some Scene {
