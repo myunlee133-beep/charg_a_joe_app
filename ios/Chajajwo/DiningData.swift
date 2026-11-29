@@ -111,6 +111,10 @@ struct DiningData: Codable {
 
     /// 식단 화면에서 넘겨 볼 수 있는 범위: 오늘 기준 과거 한 달, 앞으로 2주.
     static let pastDays = 30, futureDays = 14
+    static var showableRange: ClosedRange<Date> {
+        let today = calendar.startOfDay(for: Date())
+        return calendar.date(byAdding: .day, value: -pastDays, to: today)!...calendar.date(byAdding: .day, value: futureDays + 1, to: today)!.addingTimeInterval(-1)
+    }
     static func canShow(_ date: Date, offset: Int) -> Bool {
         guard let target = calendar.date(byAdding: .day, value: offset, to: date) else { return false }
         let today = calendar.startOfDay(for: Date())
@@ -176,6 +180,13 @@ struct DiningData: Codable {
         return dayMenus(for: place, on: date)
             .filter { $0.meal == meal.rawValue && !Self.isFoodCourt($0.unit) }
             .filter { seen.insert("\($0.unit)|\($0.name)|\($0.priceWon ?? 0)").inserted }
+    }
+
+    /// 식당 탭에 보여 줄 메뉴: 그 끼니 메뉴와 푸드코트 상시 메뉴에 식당 탭 노출 규칙을 적용한 것.
+    func tabMenus(for place: Place, on date: Date, meal: DiningMeal) -> [Menu] {
+        guard !DiningMenuPolicy.hidesMenus(building: place.building) else { return [] }
+        return (menus(for: place, on: date, meal: meal) + foodCourtMenus(for: place, on: date).flatMap(\.menus))
+            .filter { DiningMenuPolicy.shows(unit: $0.unit, name: $0.name, priceWon: $0.priceWon) }
     }
 
     /// 푸드코트는 끼니 구분 없이 매장별 메뉴 전부. 끼니마다 중복된 메뉴는 한 번만.
