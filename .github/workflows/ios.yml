@@ -16,7 +16,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   validate:
-    runs-on: macos-15
+    # Keep native validation available when the macOS arm64 pool is at capacity.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Validate offline place data and official menu photos
