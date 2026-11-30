@@ -158,7 +158,7 @@ struct AnalyticsSettingsView: View {
                     Toggle("앱 이용 분석 선택 동의", isOn: Binding(get: { analytics.allowed }, set: analytics.setConsent)).accessibilityIdentifier("analytics.consent")
                 } footer: { Text(AppAnalytics.explanation + " 동의를 철회하면 전송 대기 기록과 이 기기의 임의 방문 ID를 삭제합니다.") }
                 Section("개인정보 안내") {
-                    Link("개인정보 처리방침", destination: URL(string: "https://chajajwo-web-mu.vercel.app/android-privacy.html")!)
+                    Link("개인정보 처리방침", destination: URL(string: "https://chargajoe-operations.vercel.app/privacy")!)
                     Text("정확한 위치, 검색어, 화면 내용, 기기 지문을 분석 서버로 전송하지 않습니다.")
                 }
                 if !account.analyticsOwner.isEmpty {

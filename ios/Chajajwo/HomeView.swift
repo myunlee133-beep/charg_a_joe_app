@@ -96,7 +96,7 @@ struct HomeView: View {
         .fullScreenCover(item: $arLandmark) { landmark in
             LandmarkARView(landmark: landmark, collection: landmarks)
         }
-        .fullScreenCover(isPresented: $showDex) { LandmarkDexView(collection: landmarks, here: hereCoordinate) }
+        .fullScreenCover(isPresented: $showDex) { LandmarkDexView(collection: landmarks, here: hereCoordinate).analyticsScreen("treasure") }
         .sheet(isPresented: $showAnalyticsSettings) { AnalyticsSettingsView() }
         .sheet(item: $store.selectedQuest) { QuestDetailView(quest: $0) }
         .sheet(item: $buildingDirectionsRequest) { request in

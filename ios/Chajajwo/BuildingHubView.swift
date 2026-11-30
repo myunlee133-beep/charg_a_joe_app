@@ -84,7 +84,7 @@ struct BuildingOverviewView: View {
                     VStack(spacing: 18) {
                         switch tab {
                         case .home: home
-                        case .facilities: BuildingFacilityTab(building: building, kind: $amenityKind)
+                        case .facilities: BuildingFacilityTab(building: building, kind: $amenityKind).analyticsScreen("facilities")
                         case .food: BuildingFoodCards(building: building, onRestaurant: onRestaurant)
                         case .guide: guide
                         }
