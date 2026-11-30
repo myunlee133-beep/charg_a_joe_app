@@ -92,7 +92,7 @@ final class LostFoundAPI: ObservableObject {
     @Published private(set) var loggedIn = false
     @Published var error: String?
     @Published private(set) var loading = false
-    private var account = CommunityAPI()
+    private let account = CommunityAPI.shared
 
     var configured: Bool { account.configuration != nil }
     var pins: [LostFoundMapPin] {
@@ -114,7 +114,7 @@ final class LostFoundAPI: ObservableObject {
         guard !preparing,
               force || Date().timeIntervalSince(loadedAt) > 60 || loggedIn != CommunityAPI.hasSavedSession else { return }
         preparing = true; defer { preparing = false }
-        account = CommunityAPI() // Read latest Keychain session, including sign-in from 사랑방 tab.
+        // Use one session owner and one refresh operation across all features.
         await account.restore()
         loggedIn = account.authenticated
         await refresh()

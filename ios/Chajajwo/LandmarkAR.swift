@@ -417,13 +417,13 @@ private struct ARTreasureView: UIViewRepresentable {
 
         func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
             guard let imageAnchor = anchors.compactMap({ $0 as? ARImageAnchor }).first else { return }
-            DispatchQueue.main.async { [self] in
-                guard !placed, let view, let chest else { return }
-                placed = true
-                let anchor = AnchorEntity(anchor: imageAnchor)
+            DispatchQueue.main.async { [weak self] () -> Void in
+                guard let self, !self.placed, let view = self.view, let chest = self.chest else { return }
+                self.placed = true
+                let anchor: AnchorEntity = AnchorEntity(.anchor(identifier: imageAnchor.identifier))
                 anchor.addChild(chest)
                 view.scene.addAnchor(anchor)
-                onFound()
+                self.onFound()
             }
         }
 

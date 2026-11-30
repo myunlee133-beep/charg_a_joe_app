@@ -77,7 +77,8 @@ struct DirectionsView: View {
                     }
                 }
             }
-            .navigationTitle("길찾기")
+            .analyticsScreen("directions")
+        .navigationTitle("길찾기")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {

@@ -159,6 +159,9 @@ private enum CommunityKeychain {
 
 @MainActor
 final class CommunityAPI: ObservableObject {
+    static let shared = CommunityAPI()
+    private var refreshTask: Task<Void, Error>?
+    private var sessionGeneration = 0
     @Published private(set) var profile: CommunityProfile?
     @Published private(set) var authenticated = false
     @Published private(set) var busy = false
@@ -222,9 +225,11 @@ final class CommunityAPI: ObservableObject {
     private func updateSession(_ data: Data) throws -> Bool {
         let auth = try decode(CommunityAuthResponse.self, data)
         guard let access = auth.accessToken, let refresh = auth.refreshToken else { return false }
+        let previousOwner = analyticsOwner
         session = CommunityAuthSession(accessToken: access, refreshToken: refresh)
         CommunityKeychain.save(session!)
         authenticated = true
+        if previousOwner != analyticsOwner { sessionGeneration += 1; NotificationCenter.default.post(name: .accountIdentityChanged, object: nil) }
         return true
     }
 
@@ -242,12 +247,34 @@ final class CommunityAPI: ObservableObject {
     }
 
     private func refresh() async throws {
-        // 분실물 탭의 CommunityAPI가 먼저 갱신했을 수 있으니 키체인의 최신 토큰을 쓴다.
-        // 이미 쓴 refresh 토큰을 다시 보내면 Supabase가 세션을 끊는다.
-        guard let old = CommunityKeychain.load() ?? session else { throw CommunityError.message("로그인 정보가 없습니다.") }
-        let data = try await request("/auth/v1/token?grant_type=refresh_token",
-                                     json: ["refresh_token": old.refreshToken], authenticated: false)
-        guard try updateSession(data) else { throw CommunityError.message("로그인 갱신에 실패했어요.") }
+        if let task = refreshTask { try await task.value; return }
+        let generation = sessionGeneration
+        let task = Task { @MainActor in
+            guard let old = session else { throw CommunityError.message("로그인 정보가 없습니다.") }
+            let data = try await request("/auth/v1/token?grant_type=refresh_token", json: ["refresh_token": old.refreshToken], authenticated: false)
+            guard sessionGeneration == generation else { throw CancellationError() }
+            guard try updateSession(data) else { throw CommunityError.message("로그인 갱신에 실패했어요.") }
+        }
+        refreshTask = task
+        defer { refreshTask = nil }
+        try await task.value
+    }
+
+    private var analyticsClaims: [String: Any] {
+        guard let token = session?.accessToken, token.split(separator: ".").count == 3 else { return [:] }
+        var encoded = String(token.split(separator: ".")[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
+        guard let data = Data(base64Encoded: encoded), let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return claims
+    }
+    // Used only to isolate local retry queues. The server always derives identity from auth.uid().
+    var analyticsOwner: String { (analyticsClaims["sub"] as? String).flatMap { UUID(uuidString: $0)?.uuidString.lowercased() } ?? "" }
+    func analyticsCredentials(expectedOwner: String) async throws -> (CommunityConfiguration, String?)? {
+        guard let configuration, analyticsOwner == expectedOwner else { return nil }
+        if expectedOwner.isEmpty { return (configuration, nil) }
+        if (analyticsClaims["exp"] as? Double ?? 0) < Date().timeIntervalSince1970 + 60 { try await refresh() }
+        guard analyticsOwner == expectedOwner, let token = session?.accessToken else { return nil }
+        return (configuration, token)
     }
 
     func signIn(email: String, password: String) async throws {
@@ -268,8 +295,10 @@ final class CommunityAPI: ObservableObject {
     }
 
     private func clearLocalSession() {
+        sessionGeneration += 1; refreshTask?.cancel(); refreshTask = nil
         session = nil; authenticated = false; profile = nil
         CommunityKeychain.clear()
+        NotificationCenter.default.post(name: .accountIdentityChanged, object: nil)
     }
 
     func signOut() async {
@@ -283,8 +312,8 @@ final class CommunityAPI: ObservableObject {
         profile = try await rpc("community_set_nickname", ["p_nickname": nickname], as: CommunityProfile.self)
     }
 
-    func deleteAccount() async throws {
-        let ok: Bool = try await rpc("community_delete_account", ["p_confirm": "사랑방 계정 삭제"], as: Bool.self)
+    func deleteAccount(reason: String = "not_provided") async throws {
+        let ok: Bool = try await rpc("analytics_account_delete", ["p_confirm": "찾아줘 계정 삭제", "p_reason": reason], as: Bool.self)
         guard ok else { throw CommunityError.message("계정을 삭제하지 못했어요.") }
         clearLocalSession()
     }

@@ -66,7 +66,8 @@ struct BuildingDirectionsView: View {
                     .pickerStyle(.segmented)
                 }
             }
-            .navigationTitle("건물 간 길찾기")
+            .analyticsScreen("directions")
+        .navigationTitle("건물 간 길찾기")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } }

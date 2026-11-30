@@ -92,6 +92,7 @@ struct BuildingOverviewView: View {
             }
         }
         .background(BuildingDesign.canvas)
+        .analyticsScreen(tab == .facilities || tab == .food ? "facilities" : "building")
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("building.hub")
     }
