@@ -148,7 +148,8 @@ struct AnalyticsSettingsView: View {
     @ObservedObject private var analytics = AppAnalytics.shared
     @ObservedObject private var account = CommunityAPI.shared
     @State private var reason = WithdrawalReason.not_provided
-    @State private var confirmDelete = false, deleting = false
+    @State private var confirmDelete = false
+    @State private var deleting = false
     @State private var error: String?
     var body: some View {
         NavigationStack {
