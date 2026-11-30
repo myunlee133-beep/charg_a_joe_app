@@ -12,7 +12,10 @@ final class AnalyticsUITests: XCTestCase {
         XCTAssertTrue(settings.waitForExistence(timeout: 15)); settings.tap()
         let toggle = app.switches["analytics.consent"]
         XCTAssertTrue(toggle.waitForExistence(timeout: 5)); XCTAssertEqual(toggle.value as? String, "0")
-        toggle.tap()
+        // SwiftUI Form exposes the whole labeled row as a switch. Its center is
+        // the label; touch the trailing native control and verify the choice.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "1", "Analytics requires explicit opt-in before any delivery")
         let delivered = app.staticTexts["analytics.delivered"]
         XCTAssertTrue(delivered.waitForExistence(timeout: 5))
         let delivery = expectation(for: NSPredicate(format: "label MATCHES %@", "전송 확인 [1-9][0-9]*건"), evaluatedWith: delivered)
@@ -25,7 +28,7 @@ final class AnalyticsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         app.activate()
         app.buttons["analytics.settings"].firstMatch.tap()
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5)); toggle.tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5)); toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertEqual(toggle.value as? String, "0")
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "analytics-opt-out-after-live-delivery"; screenshot.lifetime = .keepAlways; add(screenshot)
     }
