@@ -27,7 +27,12 @@ final class AnalyticsUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 3)
         app.activate()
-        app.buttons["analytics.settings"].firstMatch.tap()
+        // Tab roots remain in the accessibility tree. Scope this to the visible
+        // dining navigation bar instead of selecting the hidden home button.
+        let diningSettings = app.navigationBars["식당"].buttons["analytics.settings"]
+        XCTAssertTrue(diningSettings.waitForExistence(timeout: 10))
+        XCTAssertTrue(diningSettings.isHittable)
+        diningSettings.tap()
         XCTAssertTrue(toggle.waitForExistence(timeout: 5)); toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertEqual(toggle.value as? String, "0")
         let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "analytics-opt-out-after-live-delivery"; screenshot.lifetime = .keepAlways; add(screenshot)
