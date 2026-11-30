@@ -28,7 +28,6 @@ struct BuildingExplorerSheet: View {
                     }
                 }
         }
-        .analyticsScreen("building")
         .environmentObject(planner).tint(BuildingDesign.green)
         .environment(\.calendar, CampusPlanning.calendar)
         .environment(\.timeZone, CampusPlanning.calendar.timeZone)
@@ -84,7 +83,7 @@ struct BuildingOverviewView: View {
                     VStack(spacing: 18) {
                         switch tab {
                         case .home: home
-                        case .facilities: BuildingFacilityTab(building: building, kind: $amenityKind).analyticsScreen("facilities")
+                        case .facilities: BuildingFacilityTab(building: building, kind: $amenityKind)
                         case .food: BuildingFoodCards(building: building, onRestaurant: onRestaurant)
                         case .guide: guide
                         }
@@ -93,6 +92,7 @@ struct BuildingOverviewView: View {
             }
         }
         .background(BuildingDesign.canvas)
+        .analyticsScreen(tab == .facilities || tab == .food ? "facilities" : "building")
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("building.hub")
     }

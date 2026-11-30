@@ -75,6 +75,10 @@ final class AppAnalytics: ObservableObject {
         guard !preview, !overlays.contains(where: { $0.id == id }) else { return }
         overlays.append((id, root, screen)); state.changeScreen(current, elapsed: elapsed, wall: Date()); persist(); flush()
     }
+    func update(_ screen: String, id: UUID) {
+        guard let index = overlays.firstIndex(where: { $0.id == id }) else { return }
+        overlays[index].screen = screen; state.changeScreen(current, elapsed: elapsed, wall: Date()); persist(); flush()
+    }
     func pop(_ id: UUID) {
         guard !preview else { return }
         overlays.removeAll { $0.id == id }; state.changeScreen(current, elapsed: elapsed, wall: Date()); persist(); flush()
@@ -130,7 +134,7 @@ private struct AnalyticsScreen: ViewModifier {
     let screen: String
     @State private var id = UUID()
     func body(content: Content) -> some View {
-        content.onAppear { AppAnalytics.shared.push(screen, id: id) }.onDisappear { AppAnalytics.shared.pop(id) }
+        content.onAppear { AppAnalytics.shared.push(screen, id: id) }.onChange(of: screen) { _, value in AppAnalytics.shared.update(value, id: id) }.onDisappear { AppAnalytics.shared.pop(id) }
     }
 }
 extension View { func analyticsScreen(_ name: String) -> some View { modifier(AnalyticsScreen(screen: name)) } }
