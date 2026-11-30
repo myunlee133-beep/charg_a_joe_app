@@ -17,7 +17,7 @@ struct SheetView: View {
                 SwipeSheet(detent: $detent, normalHeight: 400) { header } content: {
                     Divider()
                     foodBody
-                }
+                }.analyticsScreen("dining_detail")
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     if store.open {
