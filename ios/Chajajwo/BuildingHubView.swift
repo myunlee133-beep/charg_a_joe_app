@@ -28,6 +28,7 @@ struct BuildingExplorerSheet: View {
                     }
                 }
         }
+        .analyticsScreen("building")
         .environmentObject(planner).tint(BuildingDesign.green)
         .environment(\.calendar, CampusPlanning.calendar)
         .environment(\.timeZone, CampusPlanning.calendar.timeZone)

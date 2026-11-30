@@ -37,6 +37,7 @@ struct BuildingFoodView: View {
             }
             Section { NavigationLink("교내 카페 전체 보기") { CafeDirectoryView() } }
         }
+        .analyticsScreen("facilities")
         .navigationTitle("식당·카페").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -55,6 +56,7 @@ struct CafeDirectoryView: View {
             if venues.isEmpty { ContentUnavailableView.search(text: query) }
         }
         .searchable(text: $query, prompt: "카페·동 번호·메뉴 검색")
+        .analyticsScreen("cafes")
         .navigationTitle("교내 카페").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -146,6 +148,7 @@ struct CafeMenuView: View {
             }.padding(20)
         }
         .background(Color(uiColor: .systemGroupedBackground))
+        .analyticsScreen("cafe_detail")
         .navigationTitle("카페 메뉴").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -181,6 +184,7 @@ struct CafeMenuDetailView: View {
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color(uiColor: .systemBackground))
+        .analyticsScreen("cafe_detail")
         .navigationTitle("메뉴 상세").navigationBarTitleDisplayMode(.inline)
     }
 }

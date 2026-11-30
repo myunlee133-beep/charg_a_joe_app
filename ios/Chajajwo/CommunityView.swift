@@ -21,7 +21,7 @@ private func communityTime(_ iso: String) -> String {
 }
 
 struct CommunityView: View {
-    @StateObject private var api = CommunityAPI()
+    @StateObject private var api = CommunityAPI.shared
     @State private var board: CommunityBoard = .all
     @State private var selectedTag: String?
     @State private var query = ""
@@ -575,6 +575,7 @@ private struct CommunityProfileView: View {
     @State private var blocks: [CommunityBlock] = []
     @State private var error: String?
     @State private var showDeleteConfirmation = false
+    @State private var withdrawalReason = WithdrawalReason.not_provided
 
     var body: some View {
         NavigationStack {
@@ -620,6 +621,7 @@ private struct CommunityProfileView: View {
                     Button("로그아웃") {
                         Task { await api.signOut(); onSignOut(); dismiss() }
                     }
+                    Picker("탈퇴 사유 (선택)", selection: $withdrawalReason) { ForEach(WithdrawalReason.allCases) { Text($0.title).tag($0) } }
                     Button("사랑방 계정 삭제", role: .destructive) { showDeleteConfirmation = true }
                 } footer: {
                     Text("계정 삭제 시 사랑방 게시물·댓글·스크랩·기여 기록이 삭제됩니다. 기존 분실 신고의 기기 저장 데이터는 별도로 관리됩니다.")
@@ -636,7 +638,7 @@ private struct CommunityProfileView: View {
             .confirmationDialog("사랑방 계정을 영구 삭제할까요?", isPresented: $showDeleteConfirmation) {
                 Button("계정과 커뮤니티 기록 삭제", role: .destructive) {
                     Task {
-                        do { try await api.deleteAccount(); onSignOut(); dismiss() }
+                        do { try await api.deleteAccount(reason: withdrawalReason.rawValue); onSignOut(); dismiss() }
                         catch { self.error = error.localizedDescription }
                     }
                 }

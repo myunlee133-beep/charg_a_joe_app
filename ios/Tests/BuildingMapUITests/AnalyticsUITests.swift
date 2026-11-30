@@ -1,0 +1,31 @@
+import XCTest
+
+final class AnalyticsUITests: XCTestCase {
+    func testConsentForegroundDeliveryAndOptOut() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-analytics-reset-consent"]
+        app.launch()
+        XCTAssertTrue(app.buttons["허용 안 함"].waitForExistence(timeout: 30))
+        app.buttons["허용 안 함"].tap()
+        let settings = app.buttons["analytics.settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 15)); settings.tap()
+        let toggle = app.switches["analytics.consent"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5)); XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        let delivered = app.staticTexts["analytics.delivered"]
+        expectation(for: NSPredicate(format: "label != %@", "전송 확인 0건"), evaluatedWith: delivered)
+        waitForExpectations(timeout: 45)
+        app.buttons["닫기"].tap()
+        app.buttons["main-tab-식당"].tap()
+        // Real foreground time and navigation, never generated production fixtures.
+        Thread.sleep(forTimeInterval: 3)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 3)
+        app.activate()
+        app.buttons["analytics.settings"].firstMatch.tap()
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5)); toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        let screenshot = XCTAttachment(screenshot: app.screenshot()); screenshot.name = "analytics-opt-out-after-live-delivery"; screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+}

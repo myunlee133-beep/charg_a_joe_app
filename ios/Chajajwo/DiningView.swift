@@ -4,6 +4,7 @@ import SwiftUI
 struct DiningView: View {
     @EnvironmentObject var store: Store
     @State private var date = Date()
+    @State private var showAnalyticsSettings = false
     @State private var meal = DiningMeal.lunch
     @State private var query = ""
     @State private var onlyOpen = false
@@ -71,7 +72,9 @@ struct DiningView: View {
             .background(Color.cjSurface)
             .navigationTitle("식당")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showAnalyticsSettings) { AnalyticsSettingsView() }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button { showAnalyticsSettings = true } label: { Label("찾아줘 설정", systemImage: "gearshape") }.accessibilityIdentifier("analytics.settings") }
                 ToolbarItem(placement: .topBarLeading) {
                     Button { store.tab = .home; store.homeFilter = .all } label: { Label("지도", systemImage: "chevron.left") }
                         .font(.subheadline.weight(.semibold))
@@ -85,6 +88,7 @@ struct DiningView: View {
                         .accessibilityIdentifier("dining.cafes")
                 }
             }
+            .onChange(of: query.isEmpty) { _, empty in AppAnalytics.shared.selectRoot(store.tab == .dining ? "dining" : "home", screen: empty ? "dining" : "search") }
             .onChange(of: date) { _, _ in if !isToday { onlyOpen = false } }
         }
     }

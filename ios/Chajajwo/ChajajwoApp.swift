@@ -29,6 +29,10 @@ struct ContentView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var shuttle = CircularShuttleService()
+    @StateObject private var analytics = AppAnalytics.shared
+    @State private var showAnalyticsConsent = false
+    private var analyticsScreen: String { store.tab == .dining || store.showDining ? "dining" : store.homeFilter == .shuttle ? "shuttle" : "home" }
+    private func trackBase() { analytics.selectRoot(store.tab == .dining ? "dining" : "home", screen: analyticsScreen) }
     #if DEBUG
     @State private var previewDirections = false
     #endif
@@ -72,6 +76,7 @@ struct ContentView: View {
         }
         #endif
         .onAppear {
+            trackBase(); analytics.scene(scenePhase); showAnalyticsConsent = analytics.needsConsent
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-preview-quests") { store.tab = .quests }
             if ProcessInfo.processInfo.arguments.contains(where: {
@@ -96,8 +101,16 @@ struct ContentView: View {
         }
         .task { await store.refreshDining() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await store.refreshDining() } }
+            analytics.scene(phase)
+            if phase == .active { Task { await store.refreshDining() }; showAnalyticsConsent = analytics.needsConsent }
         }
+        .onChange(of: store.tab) { _, _ in trackBase() }
+        .onChange(of: store.homeFilter) { _, _ in trackBase() }
+        .onChange(of: store.showDining) { _, _ in trackBase() }
+        .alert("더 나은 찾아줘를 위한 선택", isPresented: $showAnalyticsConsent) {
+            Button("허용 안 함", role: .cancel) { analytics.setConsent(false) }
+            Button("선택 동의") { analytics.setConsent(true) }
+        } message: { Text(AppAnalytics.explanation) }
     }
 
     private func tab(_ value: Store.Tab, _ title: String, _ icon: String) -> some View {

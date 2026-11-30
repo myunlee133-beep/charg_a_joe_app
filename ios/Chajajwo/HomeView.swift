@@ -28,6 +28,7 @@ struct HomeView: View {
     @State private var showLocationSettings = false
     @State private var placeSheet = SheetDetent.normal  // 건물·분실물 핀·정류장·식단 시트 단계
     @State private var bottomHeight: CGFloat = 0        // 하단 시트 높이. 내 위치 버튼을 그 위에 둔다
+    @State private var showAnalyticsSettings = false
     @State private var topBarBottom: CGFloat = 0
     @State private var mapFrame: CGRect = .zero
     @FocusState private var searchFocused: Bool
@@ -96,6 +97,7 @@ struct HomeView: View {
             LandmarkARView(landmark: landmark, collection: landmarks)
         }
         .fullScreenCover(isPresented: $showDex) { LandmarkDexView(collection: landmarks, here: hereCoordinate) }
+        .sheet(isPresented: $showAnalyticsSettings) { AnalyticsSettingsView() }
         .sheet(item: $store.selectedQuest) { QuestDetailView(quest: $0) }
         .sheet(item: $buildingDirectionsRequest) { request in
             BuildingDirectionsView(destination: request.destination)
@@ -325,6 +327,10 @@ struct HomeView: View {
                 }
                 .padding(.vertical, 4).padding(.leading, 4).padding(.trailing, 12)
                 .background(Color.cjSurface.opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
+                .contentShape(Rectangle()).onTapGesture { showAnalyticsSettings = true }
+                .accessibilityAction { showAnalyticsSettings = true }
+                .accessibilityElement(children: .ignore).accessibilityLabel("찾아줘 설정").accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("analytics.settings")
                 Spacer()
                 Button { showDex = true } label: {
                     Label("\(landmarks.ids.count)/\(Landmark.all.count)", systemImage: "shippingbox.fill")
@@ -354,6 +360,7 @@ struct HomeView: View {
                     .onSubmit(search)
                     .onChange(of: query) { _, newValue in
                         if !newValue.isEmpty { focusedBuilding = nil }
+                        AppAnalytics.shared.selectRoot("home", screen: newValue.isEmpty ? (store.homeFilter == .shuttle ? "shuttle" : "home") : "search")
                     }
                 if hasSearchText {
                     Button { query = "" } label: {
