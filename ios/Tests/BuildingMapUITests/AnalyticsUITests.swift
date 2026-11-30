@@ -14,7 +14,8 @@ final class AnalyticsUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 5)); XCTAssertEqual(toggle.value as? String, "0")
         toggle.tap()
         let delivered = app.staticTexts["analytics.delivered"]
-        expectation(for: NSPredicate(format: "label != %@", "전송 확인 0건"), evaluatedWith: delivered)
+        XCTAssertTrue(delivered.waitForExistence(timeout: 5))
+        expectation(for: NSPredicate(format: "label MATCHES %@", "전송 확인 [1-9][0-9]*건"), evaluatedWith: delivered)
         waitForExpectations(timeout: 45)
         app.buttons["닫기"].tap()
         app.buttons["main-tab-식당"].tap()

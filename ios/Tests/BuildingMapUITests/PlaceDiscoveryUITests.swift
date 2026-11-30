@@ -7,8 +7,8 @@ final class PlaceDiscoveryUITests: XCTestCase {
     func testPharmacyAtAccessibilityTextSize() { exercisePharmacy(largeText: true) }
 
     private func exercisePharmacy(largeText: Bool) {
-        let app = XCUIApplication()
-        if largeText { app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        let app = XCUIApplication(); app.launchArguments = ["-ui-testing"]
+        if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
         let search = app.textFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20)); search.tap(); search.typeText("63")
@@ -31,7 +31,7 @@ final class PlaceDiscoveryUITests: XCTestCase {
     }
 
     func testConvenienceFilterAndFacilitySearch() {
-        let app = XCUIApplication(); app.launch()
+        let app = XCUIApplication(); app.launchArguments = ["-ui-testing"]; app.launch()
         let amenities = app.buttons["map.amenities"]
         XCTAssertTrue(amenities.waitForExistence(timeout: 20)); amenities.tap()
         app.buttons["map-amenity-filter.pharmacy"].tap()
@@ -59,7 +59,7 @@ final class PlaceDiscoveryUITests: XCTestCase {
     }
 
     private func exerciseLab(largeText: Bool) {
-        let app = XCUIApplication()
+        let app = XCUIApplication(); app.launchArguments = ["-ui-testing"]
         app.launchArguments = ["-preview-place-building", "301"]
         if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
@@ -94,7 +94,7 @@ final class PlaceDiscoveryUITests: XCTestCase {
     }
 
     func testCafeOfficialPhotosMenuDetailAndRestaurantControls() {
-        let app = XCUIApplication()
+        let app = XCUIApplication(); app.launchArguments = ["-ui-testing"]
         app.launchArguments = ["-preview-place-building", "111"]
         app.launch()
         let food = app.buttons["building.food"]
@@ -129,7 +129,7 @@ final class PlaceDiscoveryUITests: XCTestCase {
     }
 
     func testStudentHallReferenceHubAndHonestFacilityStatus() {
-        let app = XCUIApplication()
+        let app = XCUIApplication(); app.launchArguments = ["-ui-testing"]
         app.launchArguments = ["-preview-place-building", "63"]
         app.launch()
         XCTAssertTrue(app.buttons["building.home"].waitForExistence(timeout: 20))
@@ -150,7 +150,7 @@ final class PlaceDiscoveryUITests: XCTestCase {
     }
 
     func testTimetableAndTasksPersistAcrossLaunches() {
-        let app = XCUIApplication()
+        let app = XCUIApplication(); app.launchArguments = ["-ui-testing"]
         app.launchArguments = ["-preview-place-building", "63"]
         app.launch()
         XCTAssertTrue(app.buttons["building.home"].waitForExistence(timeout: 20))
