@@ -15,8 +15,8 @@ final class AnalyticsUITests: XCTestCase {
         toggle.tap()
         let delivered = app.staticTexts["analytics.delivered"]
         XCTAssertTrue(delivered.waitForExistence(timeout: 5))
-        expectation(for: NSPredicate(format: "label MATCHES %@", "전송 확인 [1-9][0-9]*건"), evaluatedWith: delivered)
-        waitForExpectations(timeout: 45)
+        let delivery = expectation(for: NSPredicate(format: "label MATCHES %@", "전송 확인 [1-9][0-9]*건"), evaluatedWith: delivered)
+        XCTAssertEqual(XCTWaiter().wait(for: [delivery], timeout: 45), .completed, "Delivery: " + app.staticTexts["analytics.status"].label)
         app.buttons["닫기"].tap()
         app.buttons["main-tab-식당"].tap()
         // Real foreground time and navigation, never generated production fixtures.

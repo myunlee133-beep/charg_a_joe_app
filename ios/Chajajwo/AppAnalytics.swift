@@ -34,6 +34,7 @@ final class AppAnalytics: ObservableObject {
     @Published private(set) var chosen = false
     @Published private(set) var deliveredEvents = 0
     @Published private(set) var lastDeliveredAt: Date?
+    @Published private(set) var deliveryStatus = "대기"
     var needsConsent: Bool { !preview && !chosen }
     private let state = AnalyticsState(version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0", environment: environment)
     private var heartbeat: Timer?
@@ -97,24 +98,26 @@ final class AppAnalytics: ObservableObject {
     private func persist() { AnalyticsVault.save(allowed ? state.persisted() : nil) }
     func flush() {
         guard allowed, !sending, elapsed >= retryAfter else { return }
-        let events = state.batch(wall: Date()); guard !events.isEmpty else { return }
+        let events = state.batch(wall: Date()); guard !events.isEmpty else { deliveryStatus = state.foreground ? "이벤트 대기" : "앱 전면 전환 대기"; return }
         let owner = state.owner, ids = Set(events.map(\.id)), sentGeneration = generation
-        sending = true
+        sending = true; deliveryStatus = "전송 중"
         Task {
             var background: UIBackgroundTaskIdentifier = .invalid
             background = UIApplication.shared.beginBackgroundTask(withName: "Analytics delivery") { }
             defer { sending = false; if background != .invalid { UIApplication.shared.endBackgroundTask(background) } }
             do {
                 guard let credentials = try await CommunityAPI.shared.analyticsCredentials(expectedOwner: owner) else {
-                    state.acknowledge(ids); persist(); return
+                    deliveryStatus = "인증 상태 변경"; state.acknowledge(ids); persist(); return
                 }
                 var request = URLRequest(url: credentials.0.url.appendingPathComponent("rest/v1/rpc/analytics_ingest"), timeoutInterval: 15)
                 request.httpMethod = "POST"; request.setValue(credentials.0.publishableKey, forHTTPHeaderField: "apikey")
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 if let bearer = credentials.1 { request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
                 request.httpBody = try JSONSerialization.data(withJSONObject: ["p_events": events.map(\.payload)])
-                let (_, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await URLSession.shared.data(for: request)
                 guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+                let code = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["code"] as? String ?? ""
+                deliveryStatus = "HTTP \(http.statusCode)" + (code.isEmpty ? "" : " · " + String(code.prefix(12)))
                 guard generation == sentGeneration, state.owner == owner else { return }
                 if (200..<300).contains(http.statusCode) || [400, 422].contains(http.statusCode) {
                     state.acknowledge(ids); failures = 0; retryAfter = 0
@@ -124,6 +127,7 @@ final class AppAnalytics: ObservableObject {
                 } else { throw URLError(.badServerResponse) }
             } catch {
                 guard generation == sentGeneration else { return }
+                if let error = error as? URLError { deliveryStatus = "네트워크 \(error.code.rawValue)" }
                 failures = min(6, failures + 1); retryAfter = elapsed + min(120, pow(2, Double(failures)) * 2)
             }
         }
@@ -178,6 +182,7 @@ struct AnalyticsSettingsView: View {
                 Section("연결 테스트") {
                     Text("개발 앱 기록은 대시보드의 ‘연결 테스트’에만 표시됩니다.")
                     Text("전송 확인 \(analytics.deliveredEvents)건").accessibilityIdentifier("analytics.delivered")
+                    Text(analytics.deliveryStatus).accessibilityIdentifier("analytics.status")
                     if let at = analytics.lastDeliveredAt { Text(at, style: .time) }
                 }
                 #endif
