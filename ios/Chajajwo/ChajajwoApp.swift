@@ -30,6 +30,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var shuttle = CircularShuttleService()
     @StateObject private var cityBus = CityBusService()
+    @StateObject private var landmarks = LandmarkCollection()
     #if DEBUG
     @State private var previewDirections = false
     #endif
@@ -52,12 +53,17 @@ struct ContentView: View {
             HStack(spacing: 0) {
                 tab(.home, "홈", "house.fill")
                 tab(.dining, "식당", "fork.knife")
+                treasureTab
             }
-            .padding(.top, 9).padding(.bottom, 5)
-            .background(Color.cjSurface.shadow(color: .black.opacity(0.06), radius: 5, y: -2).ignoresSafeArea(edges: .bottom))
+            .padding(.top, 6).padding(.bottom, 4)
+            .background(alignment: .top) {
+                Rectangle().fill(.regularMaterial).ignoresSafeArea(edges: .bottom)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 0.5) }
+            }
         }
         .environmentObject(shuttle)
         .environmentObject(cityBus)
+        .environmentObject(landmarks)
         #if DEBUG
         .fullScreenCover(isPresented: $previewDirections) {
             if ProcessInfo.processInfo.arguments.contains("-preview-building-directions") {
@@ -84,9 +90,9 @@ struct ContentView: View {
         .overlay(alignment: .bottom) {
             if let t = store.toastText {
                 Text(t)
-                    .font(.subheadline).foregroundStyle(.white)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Color(hex: 0x1b2328).opacity(0.92), in: RoundedRectangle(cornerRadius: 12))
+                    .font(.uiSubMedium).foregroundStyle(.white)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .background(Theme.inverse.opacity(0.92), in: RoundedRectangle(cornerRadius: 12))
                     .padding(.bottom, 100)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .allowsHitTesting(false)
@@ -107,17 +113,41 @@ struct ContentView: View {
 
     private func tab(_ value: Store.Tab, _ title: String, _ icon: String) -> some View {
         Button { store.tab = value } label: {
-            VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 20, weight: .medium))
-                Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(1)
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 22, weight: .medium))
+                Text(title).font(store.tab == value ? .uiTabSelected : .uiTab).lineLimit(1)
             }
-            .foregroundStyle(store.tab == value ? Color.cjTeal : Color.cjSub)
+            .foregroundStyle(store.tab == value ? Theme.brand : Theme.fgInactive)
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(store.tab == value ? .isSelected : [])
         .accessibilityIdentifier("main-tab-\(title)")
+    }
+}
+
+extension ContentView {
+    /// 도감은 화면 전환이 아니라 홈 위에 덮어 여는 버튼이라 선택 상태가 없다.
+    var treasureTab: some View {
+        Button {
+            store.showDining = false
+            store.tab = .home
+            store.showDex = true
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: "shippingbox.fill").font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(Theme.acorn)
+                (Text("보물 ") + Text("\(landmarks.ids.count)").foregroundStyle(Theme.acorn) + Text("/\(Landmark.all.count)"))
+                    .font(.uiTab).monospacedDigit().lineLimit(1)
+                    .foregroundStyle(Theme.fgInactive)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("보물 도감, \(Landmark.all.count)개 중 \(landmarks.ids.count)개 발견")
+        .accessibilityIdentifier("main-tab-보물")
     }
 }
 

@@ -47,42 +47,38 @@ struct DiningView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    controls
+                VStack(alignment: .leading, spacing: 12) {
+                    header
+                    dateStrip
+                    controls.padding(.horizontal, 16)
                     let rows = self.rows
                     HStack(alignment: .firstTextBaseline) {
-                        Text("\(meal.title) 메뉴").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Text("\(meal.title) 메뉴").font(.uiHeadline).accessibilityAddTraits(.isHeader)
                         Spacer()
-                        Text("식당 \(rows.count)곳").font(.footnote).foregroundStyle(Color.cjSub)
+                        Text("식당 \(rows.count)곳").font(.footnote).foregroundStyle(Theme.fgSecondary)
                     }
-                    .padding(.top, 22).padding(.bottom, 6)
+                    .padding(.horizontal, 20).padding(.top, 6)
                     if rows.isEmpty {
                         ContentUnavailableView {
                             Label("조건에 맞는 식당이 없어요", systemImage: "fork.knife")
                         } description: { Text("검색어나 필터를 바꿔보세요.") } actions: {
                             Button("검색·필터 초기화") { resetFilters() }
                         }
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                                if index > 0 { Divider().overlay(Theme.line).padding(.leading, 16) }
+                                restaurantRow(row)
+                            }
+                        }
+                        .background(Theme.bgPrimary, in: RoundedRectangle(cornerRadius: 12))
+                        .padding(.horizontal, 16)
                     }
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        if index > 0 { Divider() }
-                        restaurantRow(row)
-                    }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                .padding(.bottom, 24)
             }
-            .background(Color(uiColor: .systemBackground))
-            .navigationTitle("식당")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { store.tab = .home; store.homeFilter = .all } label: { Label("지도", systemImage: "chevron.left") }
-                        .font(.subheadline.weight(.semibold))
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink { CafeDirectoryView() } label: { Label("카페", systemImage: "cup.and.saucer") }
-                        .accessibilityIdentifier("dining.cafes")
-                }
-            }
+            .background(Theme.bgSecondary)
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $detail) { place in
                 RestaurantMenuSheet(place: place, date: date) {
                     detail = nil
@@ -94,29 +90,83 @@ struct DiningView: View {
         }
     }
 
+    private var header: some View {
+        HStack(alignment: .lastTextBaseline) {
+            Text("식당").font(.largeTitle.bold()).foregroundStyle(Theme.fgPrimary).accessibilityAddTraits(.isHeader)
+            Spacer()
+            NavigationLink { CafeDirectoryView() } label: {
+                Label("교내 카페", systemImage: "cup.and.saucer").font(.uiSubSemibold)
+                    .foregroundStyle(Theme.brand)
+                    .padding(.horizontal, 14).frame(height: 36)
+                    .background(Theme.brandSurface, in: Capsule())
+                    .padding(.vertical, 4).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("dining.cafes")
+        }
+        .padding(.horizontal, 20).padding(.top, 8)
+    }
+
+    /// 날짜 띠: 공개 범위(과거 30일 ~ 앞으로 14일)를 하루씩 넘긴다. 처음엔 고른 날이 보이게 스크롤.
+    private var dateStrip: some View {
+        let calendar = DiningData.calendar
+        let range = DiningData.showableRange
+        let days = stride(from: 0, through: calendar.dateComponents([.day], from: range.lowerBound, to: range.upperBound).day ?? 0, by: 1)
+            .compactMap { calendar.date(byAdding: .day, value: $0, to: range.lowerBound) }
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(days, id: \.self) { day in
+                        let selected = calendar.isDate(day, inSameDayAs: date)
+                        let today = calendar.isDateInToday(day)
+                        Button { date = day } label: {
+                            VStack(spacing: 2) {
+                                Text(today ? "오늘" : day.formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "ko_KR"))))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(selected ? Color.white : Theme.fgSecondary)
+                                Text("\(calendar.component(.day, from: day))").font(.title3.weight(.semibold)).monospacedDigit()
+                                    .foregroundStyle(selected ? Color.white : Theme.fgPrimary)
+                            }
+                            .frame(width: 46, height: 58)
+                            .background(selected ? Theme.brand : .clear, in: RoundedRectangle(cornerRadius: 14))
+                            .contentShape(RoundedRectangle(cornerRadius: 14))
+                        }
+                        .buttonStyle(.plain)
+                        .id(calendar.startOfDay(for: day))
+                        .accessibilityLabel(DiningData.dateTitle(day) + (today ? ", 오늘" : ""))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            .onAppear { proxy.scrollTo(calendar.startOfDay(for: date), anchor: .center) }
+            .accessibilityIdentifier("dining.date")
+        }
+    }
+
     private var controls: some View {
         VStack(spacing: 12) {
-            HStack(spacing: 4) {
-                DatePicker("날짜 선택", selection: $date, in: DiningData.showableRange, displayedComponents: .date)
-                    .labelsHidden().datePickerStyle(.compact).environment(\.locale, Locale(identifier: "ko_KR"))
-                    .accessibilityIdentifier("dining.date")
-                if !isToday {
-                    Button("오늘") { date = Date() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.cjOrangeText)
-                }
-                Spacer(minLength: 4)
+            HStack(spacing: 0) {
                 ForEach(DiningMeal.allCases, id: \.rawValue) { option in
                     Button { meal = option } label: {
-                        Text(option.title).font(.subheadline.weight(.bold))
-                            .foregroundStyle(meal == option ? Color.white : Color.cjSub)
-                            .padding(.horizontal, 14).frame(minHeight: 40)
-                            .background(meal == option ? Color.cjOrangeText : .clear, in: Capsule())
+                        Text(option.title).font(meal == option ? .uiSubSemibold : .uiSubMedium)
+                            .foregroundStyle(Theme.fgPrimary)
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background {
+                                if meal == option {
+                                    RoundedRectangle(cornerRadius: 7).fill(Theme.bgPrimary)
+                                        .shadow(color: .black.opacity(0.12), radius: 4, y: 3)
+                                }
+                            }
+                            .padding(.vertical, 6).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(meal == option ? .isSelected : [])
                     .accessibilityIdentifier("dining.meal.\(option.rawValue)")
                 }
             }
-            .padding(5).background(Color.cjInset, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 2)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 9).inset(by: 4))
 
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.cjSub)
@@ -127,8 +177,9 @@ struct DiningView: View {
                         .foregroundStyle(Color.cjSub).accessibilityLabel("검색 지우기")
                 }
             }
-            .padding(.horizontal, 12).frame(height: 44)
-            .background(Color.cjInset, in: RoundedRectangle(cornerRadius: 12))
+            .font(.uiBody)
+            .padding(.horizontal, 10).frame(height: 44)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 12))
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -142,39 +193,40 @@ struct DiningView: View {
                         }
                     } label: {
                         Label(priceLimit == 0 ? "가격" : "\(priceLimit.formatted())원 이하", systemImage: "chevron.down")
-                            .font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(height: 40)
-                            .foregroundStyle(priceLimit == 0 ? Color.primary : Color.white)
-                            .background(priceLimit == 0 ? Color.cjInset : Color.cjOrangeText, in: Capsule())
+                            .font(.uiSubSemibold).padding(.horizontal, 14).frame(minHeight: 36)
+                            .foregroundStyle(priceLimit == 0 ? Theme.fgPrimary : Color.white)
+                            .background(priceLimit == 0 ? Theme.bgPrimary : Theme.brand, in: Capsule())
+                            .overlay { if priceLimit == 0 { Capsule().strokeBorder(Theme.line) } }
+                            .padding(.vertical, 4).contentShape(Rectangle())
                     }
                     filterButton("지금 운영 중", symbol: "clock", selected: onlyOpen) { onlyOpen.toggle() }
                         .disabled(!isToday).opacity(isToday ? 1 : 0.45)
                 }
             }
         }
-        .padding(.top, 8)
     }
 
     private func restaurantRow(_ row: Row) -> some View {
         let place = row.place
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 0) {
                 Button { detail = place } label: {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(place.name).font(.title3.weight(.bold)).foregroundStyle(.primary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(place.name).font(.uiHeadline).foregroundStyle(Theme.fgPrimary)
                         Text(place.building + " · " + store.dining.hours(for: place, on: date, meal: meal).replacingOccurrences(of: "-", with: "–"))
-                            .font(.footnote).foregroundStyle(Color.cjSub).fixedSize(horizontal: false, vertical: true)
+                            .font(.footnote).foregroundStyle(Theme.fgSecondary).fixedSize(horizontal: false, vertical: true)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.buttonStyle(.plain)
                 Button { toggleFavorite(place.id) } label: {
                     Image(systemName: favorites.contains(place.id) ? "star.fill" : "star")
-                        .font(.system(size: 20)).foregroundStyle(favorites.contains(place.id) ? Color.cjOrangeText : Color.cjSub)
+                        .font(.system(size: 18)).foregroundStyle(favorites.contains(place.id) ? Theme.acorn : Theme.fgSecondary)
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(place.name + (favorites.contains(place.id) ? " 즐겨찾기 해제" : " 즐겨찾기 추가"))
                 Button { detail = place } label: {
-                    Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(Color.cjSub)
-                        .frame(width: 32, height: 44)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.lineStrong)
+                        .frame(width: 28, height: 44)
                 }
                 .buttonStyle(.plain).accessibilityLabel(place.name + " 전체 메뉴")
             }
@@ -193,7 +245,7 @@ struct DiningView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("dining.row.\(place.id)")
         }
-        .padding(.vertical, 16)
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 12)
     }
 
     private func resetFilters(keepQuery: Bool = false) {
@@ -213,10 +265,12 @@ struct DiningView: View {
                 if let symbol { Image(systemName: symbol) }
                 Text(title)
             }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 14).frame(height: 40)
-            .foregroundStyle(selected ? Color.white : Color.primary)
-            .background(selected ? Color.cjOrangeText : Color.cjInset, in: Capsule())
+            .font(.uiSubSemibold)
+            .padding(.horizontal, 14).frame(minHeight: 36)
+            .foregroundStyle(selected ? Color.white : Theme.fgPrimary)
+            .background(selected ? Theme.brand : Theme.bgPrimary, in: Capsule())
+            .overlay { if !selected { Capsule().strokeBorder(Theme.line) } }
+            .padding(.vertical, 4).contentShape(Rectangle())  // 36pt chip, 44pt hit area
         }
         .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -227,10 +281,10 @@ private struct DishLine: View {
     let dish: DiningData.Menu
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(dish.name).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+            Text(dish.name).font(.subheadline).foregroundStyle(Theme.fgPrimary).frame(maxWidth: .infinity, alignment: .leading)
             Text(dish.priceWon.map { "\($0.formatted())원" } ?? "가격 미공개")
-                .font(dish.priceWon == nil ? .body : .body.weight(.semibold).monospacedDigit())
-                .foregroundStyle(dish.priceWon == nil ? Color.cjSub : Color.primary)
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(Theme.fgSecondary)
                 .fixedSize()
         }
     }

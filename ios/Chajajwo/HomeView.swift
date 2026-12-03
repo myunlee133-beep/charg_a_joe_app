@@ -32,9 +32,8 @@ struct HomeView: View {
     @State private var topBarBottom: CGFloat = 0
     @State private var mapFrame: CGRect = .zero
     @FocusState private var searchFocused: Bool
-    @StateObject private var landmarks = LandmarkCollection()
+    @EnvironmentObject var landmarks: LandmarkCollection
     @State private var arLandmark: Landmark?
-    @State private var showDex = false
 
     private var searchResults: [CampusBuilding] { CampusBuildingCatalog.search(query, includeFacilityNames: false) }
     private var amenityResults: [CampusAmenity] {
@@ -96,7 +95,7 @@ struct HomeView: View {
         .fullScreenCover(item: $arLandmark) { landmark in
             LandmarkARView(landmark: landmark, collection: landmarks)
         }
-        .fullScreenCover(isPresented: $showDex) { LandmarkDexView(collection: landmarks, here: hereCoordinate) }
+        .fullScreenCover(isPresented: $store.showDex) { LandmarkDexView(collection: landmarks, here: hereCoordinate) }
         .sheet(item: $store.selectedQuest) { QuestDetailView(quest: $0) }
         .sheet(item: $buildingDirectionsRequest) { request in
             BuildingDirectionsView(destination: request.destination)
@@ -150,7 +149,7 @@ struct HomeView: View {
                 focus(on: building, preserveFilter: true)
                 exploredBuilding = building
             }
-            if ProcessInfo.processInfo.arguments.contains("-preview-treasure-dex") { showDex = true }
+            if ProcessInfo.processInfo.arguments.contains("-preview-treasure-dex") { store.showDex = true }
             if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-preview-treasure-ar"),
                i + 1 < ProcessInfo.processInfo.arguments.count {
                 arLandmark = Landmark.all.first { $0.id == ProcessInfo.processInfo.arguments[i + 1] }
@@ -206,6 +205,7 @@ struct HomeView: View {
                      treasures: nearbyTreasures,
                      onTreasureSelect: { id in arLandmark = Landmark.all.first { $0.id == id } },
                      selectedQuestID: selectedMapQuest?.id, zoomRequest: zoomRequest,
+                     pinsFiltered: store.homeFilter != .all,
                      amenityGroups: browsingAmenities ? CampusAmenities.mapGroups(kind: amenityKind) : [],
                      onSelectAmenityBuilding: { building in focus(on: building, preserveFilter: true) },
                      onQuestSelect: { id in
@@ -284,17 +284,16 @@ struct HomeView: View {
                     Button { zoomRequest -= 1 } label: { Image(systemName: "minus").frame(width: 44, height: 44) }
                         .accessibilityLabel("지도 축소")
                 }
-                .font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.cjTealText)
-                .background(.white, in: RoundedRectangle(cornerRadius: 12))
-                .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
+                .font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.brand)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .uiShadowFloat()
                 Button(action: focusMyLocation) {
                     Image(systemName: userLocation.coordinate == nil ? "location" : "location.fill")
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(Color(hex: 0x287AF0))
-                        .frame(width: 52, height: 52)
-                        .background(.white, in: Circle())
-                        .overlay(Circle().stroke(Color(hex: 0xDDE7E8), lineWidth: 1))
-                        .shadow(color: .black.opacity(0.20), radius: 7, y: 2)
+                        .foregroundStyle(Theme.mapMe)
+                        .frame(width: 50, height: 50)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .uiShadowFloat()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("내 위치로 이동")
@@ -326,35 +325,34 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
-                        .frame(width: 34, height: 34).background(Color.cjTeal, in: RoundedRectangle(cornerRadius: 10))
-                    Text("찾아줘").font(.title3.weight(.heavy))
+                        .frame(width: 34, height: 34).background(Theme.brand, in: RoundedRectangle(cornerRadius: 10))
+                    Text("찾아줘").font(.title3.weight(.heavy)).foregroundStyle(Theme.fgPrimary)
                 }
-                .padding(.vertical, 4).padding(.leading, 4).padding(.trailing, 12)
-                .background(Color.cjSurface.opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
+                .padding(.leading, 8).padding(.trailing, 14).frame(height: 50)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .uiShadowFloat()
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button { showDex = true } label: {
-                    Label("\(landmarks.ids.count)/\(Landmark.all.count)", systemImage: "shippingbox.fill")
-                        .font(.subheadline.weight(.bold)).foregroundStyle(Color.cjTealText)
-                        .padding(.horizontal, 12).frame(height: 42)
-                        .background(Color.cjSurface.opacity(0.95), in: RoundedRectangle(cornerRadius: 14))
-                }
-                .accessibilityLabel("보물 도감, \(Landmark.all.count)개 중 \(landmarks.ids.count)개 발견")
                 Button {
                     searchFocused = false
                     buildingDirectionsRequest = .init()
                 } label: {
-                    Label("길찾기", systemImage: "arrow.triangle.turn.up.right.diamond.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(Color.cjSurface, in: RoundedRectangle(cornerRadius: 14))
+                    Image(systemName: "arrow.triangle.turn.up.right.diamond")
+                        .font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.brand)
+                        .frame(width: 50, height: 50)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .uiShadowFloat()
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("건물 간 길찾기")
                 .accessibilityIdentifier("directions.plan")
             }
 
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.primary)
-                TextField("건물·카페·편의점·약국 검색", text: $query)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.fgSecondary)
+                TextField("건물, 카페, 편의점 검색", text: $query)
+                    .font(.uiBody)
                     .submitLabel(.search)
                     .focused($searchFocused)
                     .onSubmit(search)
@@ -368,27 +366,29 @@ struct HomeView: View {
                     .accessibilityLabel("검색어 지우기")
                 }
             }
-            .padding(.horizontal, 16).frame(height: 48)
-            .background(Color.cjSurface, in: RoundedRectangle(cornerRadius: 14)).shadow(radius: 4, y: 2)
+            .padding(.horizontal, 14).frame(height: 50)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .overlay { if searchFocused { RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.brand, lineWidth: 2) } }
+            .uiShadowFloat()
 
             if hasSearchText {
                 searchResultsPanel
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    chip("전체", symbol: "square.grid.2x2.fill", filter: .all)
+                HStack(spacing: 6) {
+                    chip("전체", symbol: nil, filter: .all)
                     chip("식당", symbol: "fork.knife", filter: .food)
                     Button {
                         browsingAmenities.toggle(); amenityKind = nil
                         focusedBuilding = nil; focusedAmenity = nil; query = ""; searchFocused = false
                         store.closeSheet(); store.lostMapOnly = false; store.homeFilter = .all
                     } label: {
-                        Label("편의시설", systemImage: "basket.fill").font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 16).frame(minHeight: 44)
-                            .foregroundStyle(browsingAmenities ? Color.white : .primary)
-                            .background(browsingAmenities ? Color.cjTeal : Color.cjSurface, in: Capsule()).shadow(radius: 3, y: 2)
-                    }.accessibilityIdentifier("map.amenities")
+                        MapChipLabel(title: "편의시설", symbol: "basket", on: browsingAmenities)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(browsingAmenities ? .isSelected : [])
+                    .accessibilityIdentifier("map.amenities")
                     chip("셔틀", symbol: "bus.fill", filter: .shuttle)
                 }
                 .padding(.vertical, 4)
@@ -397,7 +397,7 @@ struct HomeView: View {
         .padding(.horizontal, 16).padding(.top, 8)
     }
 
-    private func chip(_ title: String, symbol: String, filter: Store.HomeFilter) -> some View {
+    private func chip(_ title: String, symbol: String?, filter: Store.HomeFilter) -> some View {
         let on = !browsingAmenities && !store.lostMapOnly && store.homeFilter == filter
         return Button {
             browsingAmenities = false; amenityKind = nil; focusedAmenity = nil
@@ -407,12 +407,10 @@ struct HomeView: View {
             store.closeSheet()
             focusedBuilding = nil
         } label: {
-            Label(title, systemImage: symbol)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(on ? Color.white : Color.primary)
-                .padding(.horizontal, 16).frame(minHeight: 44)
-                .background(on ? Color.cjTeal : Color.cjSurface, in: Capsule()).shadow(radius: 4, y: 2)
+            MapChipLabel(title: title, symbol: symbol, on: on)
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     // The Kakao map is hosted inside a UIKit view. A system-adaptive `.primary`
@@ -420,11 +418,11 @@ struct HomeView: View {
     // background. Use an explicit high-contrast palette for the entire results panel.
     // The panel intentionally stays white in both light and dark appearance.
     private enum SearchResultColors {
-        static let background = Color(hex: 0xFFFFFF)
-        static let title = Color(hex: 0x182A30)
-        static let secondary = Color(hex: 0x4A6067)
-        static let accent = Color(hex: 0x0D7569)
-        static let separator = Color(hex: 0xDDE7E8)
+        static let background = Theme.bgPrimary
+        static let title = Theme.fgPrimary
+        static let secondary = Theme.fgSecondary
+        static let accent = Theme.brand
+        static let separator = Theme.line
     }
 
     private var searchResultsPanel: some View {
@@ -495,13 +493,13 @@ struct HomeView: View {
         }
         .background(SearchResultColors.background, in: RoundedRectangle(cornerRadius: 14))
         .environment(\.colorScheme, .light)
-        .shadow(radius: 5, y: 3)
+        .uiShadowFloat()
     }
 
     private func searchSectionTitle(_ name: String, count: Int) -> some View {
         HStack { Text(name).font(.caption.weight(.bold)); Text("\(count)").font(.caption); Spacer() }
             .foregroundStyle(SearchResultColors.secondary).padding(.horizontal, 14).padding(.vertical, 9)
-            .background(Color(hex: 0xf5f8f6))
+            .background(Theme.bgSecondary)
     }
 
     private func openAmenity(_ amenity: CampusAmenity) {

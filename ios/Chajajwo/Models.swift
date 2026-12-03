@@ -8,10 +8,10 @@ extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xff) / 255, green: Double((hex >> 8) & 0xff) / 255, blue: Double(hex & 0xff) / 255)
     }
-    static let cjTeal = Color(hex: 0x0f7f74)
+    static let cjTeal = Theme.brand  // moss (was 0x0f7f74)
     static let cjOrange = Color(hex: 0xf26b1d)
     static let cjBlue = Color(hex: 0x1e7be0)
-    static let cjBerry = Color(hex: 0xa63d66)
+    static let cjBerry = Theme.acorn  // food marks (was 0xa63d66)
     static let cjShuttle = Color(hex: 0x365fc7)
     static let cjCityBus = Color(hex: 0x168448)  // 서울 간선·지선 초록 버스
     /// Keep text, surfaces, and borders in the same system appearance.
@@ -28,17 +28,17 @@ extension Color {
         })
     }
     static let cjSurface = Color(uiColor: .secondarySystemGroupedBackground)
-    static let cjInset = Color(uiColor: .tertiarySystemGroupedBackground)
-    static let cjSub = adaptive(light: 0x6b767d, dark: 0xaab4bd)
-    static let cjLine = Color(uiColor: .separator)
-    static let cjHandle = adaptive(light: 0xd4d9dc, dark: 0x63676b)
-    static let cjTealText = adaptive(light: 0x0f7f74, dark: 0x64d9ca)
+    static let cjInset = adaptive(light: 0xEEF2E8, dark: 0x1E2F23)
+    static let cjSub = adaptive(light: 0x566A5B, dark: 0xA2B5A4)
+    static let cjLine = Theme.line
+    static let cjHandle = adaptive(light: 0xBAC6B3, dark: 0x62796A)
+    static let cjTealText = adaptive(light: 0x2F6B45, dark: 0x8FCB6E)
     static let cjOrangeText = adaptive(light: 0xc4500f, dark: 0xffb17a)
     static let cjBlueText = adaptive(light: 0x1e7be0, dark: 0x8bbdff)
-    static let cjBerryText = adaptive(light: 0xa63d66, dark: 0xf0a0bf)
+    static let cjBerryText = adaptive(light: 0x87562F, dark: 0xD9A877)
     static let cjOrangeFill = adaptive(light: 0xfdd3b8, dark: 0x4a2d1c)
-    static let cjSuccessFill = adaptive(light: 0xe4f3f1, dark: 0x173c36)
-    static let cjSuccessText = adaptive(light: 0x0b6158, dark: 0x8ce2d2)
+    static let cjSuccessFill = adaptive(light: 0xE4EED8, dark: 0x1E2F23)
+    static let cjSuccessText = adaptive(light: 0x1F5A37, dark: 0xB6E28F)
 }
 
 enum PlaceType {

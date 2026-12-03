@@ -31,7 +31,7 @@ struct BuildingExplorerSheet: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeightChange($0) }
         .presentationDetents([.fraction(0.68), .large], selection: $detent)
         .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.68)))
-        .presentationDragIndicator(.visible).presentationCornerRadius(28)
+        .presentationDragIndicator(.visible).presentationCornerRadius(22)
         .onAppear {
             showingAmenity = initialAmenity != nil
             if initialAmenity != nil || initialKind != nil { detent = .large }
@@ -68,7 +68,7 @@ struct BuildingOverviewView: View {
                     header
                     BuildingHeroPhoto(building: building, height: tab == .facilities ? 120 : 168)
                     BuildingDirectionsBanner(building: building)
-                }.padding(.horizontal, 18).padding(.bottom, 12).background(Color(uiColor: .systemBackground))
+                }.padding(.horizontal, 20).padding(.bottom, 12).background(Theme.bgPrimary)
                 Section {
                     VStack(spacing: 18) {
                         switch tab {
@@ -76,11 +76,11 @@ struct BuildingOverviewView: View {
                         case .food: BuildingFoodCards(building: building, onRestaurant: onRestaurant)
                         case .guide: guide
                         }
-                    }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                    }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(BuildingDesign.canvas)
                 } header: { tabStrip }
             }
         }
-        .background(BuildingDesign.canvas)
+        .background(Theme.bgPrimary)
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("building.hub")
     }
@@ -88,16 +88,17 @@ struct BuildingOverviewView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(building.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text(building.name).font(.uiTitle).foregroundStyle(Theme.fgPrimary).accessibilityAddTraits(.isHeader)
                 Text(building.buildingNumberLabel + " · " + (building.details?.category ?? "캠퍼스 공간"))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                if let english = building.details?.englishName { Text(english).font(.caption).foregroundStyle(.secondary) }
+                    .font(.uiSub).foregroundStyle(Theme.fgSecondary)
+                if let english = building.details?.englishName { Text(english).font(.uiCaption).foregroundStyle(Theme.fgSecondary) }
             }
             Spacer(minLength: 0)
             Button { planner.toggleFavorite(building) } label: {
                 Image(systemName: planner.data.favoriteBuildings.contains(building.id) ? "star.fill" : "star")
-                    .font(.system(size: 21)).frame(width: 44, height: 44)
-                    .background(BuildingDesign.mint, in: Circle())
+                    .font(.system(size: 19)).frame(width: 44, height: 44)
+                    .foregroundStyle(Theme.acorn)
+                    .background(Theme.fill, in: Circle())
             }
             .accessibilityLabel(planner.data.favoriteBuildings.contains(building.id) ? "즐겨찾기 해제" : "즐겨찾기 추가")
             .accessibilityIdentifier("building.favorite")
@@ -109,20 +110,20 @@ struct BuildingOverviewView: View {
             HStack(spacing: 2) {
                 ForEach(BuildingHubTab.allCases, id: \.rawValue) { option in
                     Button { tab = option } label: {
-                        VStack(spacing: 13) {
-                            Text(option.title).font(.subheadline.weight(tab == option ? .bold : .medium)).fixedSize()
-                            Capsule().fill(tab == option ? BuildingDesign.green : .clear).frame(height: 3)
+                        VStack(spacing: 12) {
+                            Text(option.title).font(tab == option ? .uiHeadline : .uiBody).fixedSize()
+                            Capsule().fill(tab == option ? Theme.brand : .clear).frame(height: 3)
                         }
-                        .frame(minWidth: 72).padding(.top, 15).padding(.horizontal, 3)
-                        .foregroundStyle(tab == option ? BuildingDesign.green : Color.secondary)
+                        .frame(minWidth: 72).padding(.top, 14).padding(.horizontal, 4)
+                        .foregroundStyle(tab == option ? Theme.brand : Theme.fgSecondary)
                     }
                     .buttonStyle(.plain).accessibilityIdentifier(option.identifier)
                     .accessibilityAddTraits(tab == option ? .isSelected : [])
                 }
             }.padding(.horizontal, 15)
         }
-        .scrollIndicators(.hidden).background(Color(uiColor: .systemBackground))
-        .overlay(alignment: .bottom) { BuildingDesign.line.frame(height: 1) }
+        .scrollIndicators(.hidden).background(Theme.bgPrimary)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 
     private var guide: some View {
@@ -165,9 +166,10 @@ struct BuildingFacilityTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             NavigationLink { BuildingFloorView(building: building) } label: {
-                Label("연구실·지도교수·시설 검색", systemImage: "magnifyingglass").font(.subheadline)
-                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 14)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                Label("연구실·지도교수·시설 검색", systemImage: "magnifyingglass").font(.uiSub)
+                    .foregroundStyle(Theme.fgSecondary).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, 14)
+                    .background(Theme.bgPrimary, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
             }.accessibilityIdentifier("building.facility-search")
             BuildingAmenityDirectory(building: building, kind: $kind)
         }

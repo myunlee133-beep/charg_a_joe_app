@@ -25,6 +25,7 @@ struct KakaoMapView: UIViewRepresentable {
     var onTreasureSelect: ((String) -> Void)? = nil
     var selectedQuestID: String? = nil
     var zoomRequest = 0
+    var pinsFiltered = false               // 식당·셔틀 필터를 켰을 때는 덜 확대해도 핀을 보여준다
     var amenityGroups: [CampusAmenityMapGroup] = []
     var onSelectAmenityBuilding: ((CampusBuilding) -> Void)? = nil
     var onQuestSelect: ((String) -> Void)? = nil
@@ -94,6 +95,12 @@ struct KakaoMapView: UIViewRepresentable {
         private var shuttlePois: [String: Poi] = [:]
         private let cityBusLayerID = "city-bus"
         private var cityBusPois: [String: Poi] = [:]
+        private var cityBusLabels: [String: Poi] = [:]
+        /// 시내버스 원본에는 방향이 없어 직전 관측 위치에서 계산한다. 멈춰 있으면 마지막 방향을 유지한다.
+        private var cityBusHeading: [String: (coordinate: CampusCoordinate, radians: Double)] = [:]
+        private static let minCityBusLabelLevel = 17
+        /// 시내버스는 셔틀과 같은 확대 범위에서 보인다. 번호 알약만 더 확대해야 붙는다.
+        private var minCityBusLevel: Int { Self.minShuttleLevel }
         private let treasureLayerID = "treasure-fox"
         private var treasurePois: [String: Poi] = [:]
         private var treasureTapHandlers: [String: DisposableEventHandler] = [:]
@@ -117,6 +124,8 @@ struct KakaoMapView: UIViewRepresentable {
         private let viewName = "mapview"
         /// 이 지도 레벨보다 멀리서 볼 때는 핀을 모두 숨긴다(기본 화면은 레벨 14).
         private static let minPinLevel = 14
+        /// 필터 없이(전체) 볼 때 식당·정류장 핀은 이만큼 확대해야 나온다(기본 화면은 레벨 15).
+        private static let minUnfilteredPinLevel = 17
         private static let minShuttleLevel = 15
         private var pinsVisible = false
 
@@ -153,7 +162,7 @@ struct KakaoMapView: UIViewRepresentable {
             (controller?.getView(viewName) as? KakaoMap)?.eventDelegate = nil
             controller?.resetEngine()
             controller = nil
-            pois.removeAll(); buildingPois.removeAll(); questPois.removeAll(); shuttlePois.removeAll(); cityBusPois.removeAll(); treasurePois.removeAll()
+            pois.removeAll(); buildingPois.removeAll(); questPois.removeAll(); shuttlePois.removeAll(); cityBusPois.removeAll(); cityBusLabels.removeAll(); treasurePois.removeAll()
             questLeaderPois.removeAll(); questLeaderOffsets.removeAll(); questOffsets.removeAll()
             userDot = nil; userDirection = nil
         }
@@ -269,7 +278,7 @@ struct KakaoMapView: UIViewRepresentable {
                 map.animateCamera(cameraUpdate: update, options: CameraAnimationOptions(autoElevation: false, consecutive: false, durationInMillis: 300))
             }
             let visible = Set(parent.places.map(\.id))
-            pinsVisible = map.zoomLevel >= Self.minPinLevel
+            pinsVisible = map.zoomLevel >= (parent.pinsFiltered ? Self.minPinLevel : Self.minUnfilteredPinLevel)
 
             for p in Place.all {
                 let count = parent.counts[p.id] ?? 0
@@ -425,7 +434,7 @@ struct KakaoMapView: UIViewRepresentable {
                 return .init(id: group.id, anchor: projection?.point(for: group.coordinate) ?? .zero,
                              size: pin.size, anchorY: pin.anchorY, priority: selected ? 1 : 0)
             }
-            let obstacles: [CGRect] = map.zoomLevel < Self.minPinLevel ? [] : parent.places.filter { $0.type == .food }.map { place in
+            let obstacles: [CGRect] = !pinsVisible ? [] : parent.places.filter { $0.type == .food }.map { place in
                 let key = "\(place.id)-\(parent.counts[place.id] ?? 0)"
                 if foodGeometry[key] == nil {
                     let plain = Self.render(PinIcon(type: .food, count: parent.counts[place.id] ?? 0, selected: false))
@@ -621,49 +630,84 @@ struct KakaoMapView: UIViewRepresentable {
             refreshCityBuses(on: map, manager: map.getLabelManager())
         }
 
-        /// 초록 바탕에 노선 번호를 쓴 시내버스 마커. 차량 식별(노선:차량ID)은 바뀌지 않는다.
+        /// 셔틀과 같은 위에서 본 버스(초록)를 진행 방향으로 돌리고, 노선 번호는 회전하지 않는 알약으로 아래에 붙인다.
         private func refreshCityBuses(on map: KakaoMap, manager: LabelManager) {
             guard let layer = manager.getLabelLayer(layerID: cityBusLayerID) else { return }
             let vehicles = parent.cityBus?.vehicles ?? []
             let ids = Set(vehicles.map(\.id))
             for id in Array(cityBusPois.keys) where !ids.contains(id) {
                 layer.removePoi(poiID: "city-bus-\(id)"); cityBusPois.removeValue(forKey: id)
+                layer.removePoi(poiID: "city-bus-label-\(id)"); cityBusLabels.removeValue(forKey: id)
             }
-            guard map.zoomLevel >= Self.minShuttleLevel else {
+            guard map.zoomLevel >= minCityBusLevel else {
                 for poi in cityBusPois.values { poi.hide() }
+                for poi in cityBusLabels.values { poi.hide() }
                 return
             }
+            let showLabels = map.zoomLevel >= Self.minCityBusLabelLevel
+            let busStyle = "city-bus-vehicle"
+            if !addedStyles.contains(busStyle) {
+                manager.addPoiStyle(PoiStyle(styleID: busStyle, styles: [PerLevelPoiStyle(
+                    iconStyle: PoiIconStyle(symbol: Self.cityBusVehicleImage, anchorPoint: CGPoint(x: 0.5, y: 0.5)), level: 0)]))
+                addedStyles.insert(busStyle)
+            }
             for bus in vehicles {
-                let styleID = "city-bus-\(bus.route.number)"
-                if !addedStyles.contains(styleID) {
-                    manager.addPoiStyle(PoiStyle(styleID: styleID, styles: [PerLevelPoiStyle(
-                        iconStyle: PoiIconStyle(symbol: Self.cityBusImage(bus.route.number), anchorPoint: CGPoint(x: 0.5, y: 0.5)), level: 0)]))
-                    addedStyles.insert(styleID)
-                }
                 let point = MapPoint(longitude: bus.coordinate.longitude, latitude: bus.coordinate.latitude)
+                let previous = cityBusHeading[bus.id]
+                if previous == nil || previous!.coordinate.distance(to: bus.coordinate) > 5 {
+                    cityBusHeading[bus.id] = (bus.coordinate, previous.map { $0.coordinate.bearing(to: bus.coordinate) } ?? 0)
+                }
                 if cityBusPois[bus.id] == nil {
                     // 탭은 selectMapContent에서 직접 판정한다(분실물 핀과 같은 방식).
-                    let option = PoiOptions(styleID: styleID, poiID: "city-bus-\(bus.id)")
-                    option.rank = 410; option.clickable = false
+                    let option = PoiOptions(styleID: busStyle, poiID: "city-bus-\(bus.id)")
+                    option.rank = 410; option.clickable = false; option.transformType = .absoluteRotation
                     cityBusPois[bus.id] = layer.addPoi(option: option, at: point)
                 }
                 cityBusPois[bus.id]?.position = point
+                cityBusPois[bus.id]?.orientation = cityBusHeading[bus.id]?.radians ?? 0
                 cityBusPois[bus.id]?.show()
+
+                let labelStyle = "city-bus-label-\(bus.route.number)"
+                if !addedStyles.contains(labelStyle) {
+                    manager.addPoiStyle(PoiStyle(styleID: labelStyle, styles: [PerLevelPoiStyle(
+                        iconStyle: PoiIconStyle(symbol: Self.cityBusLabelImage(bus.route.number), anchorPoint: CGPoint(x: 0.5, y: 0)), level: 0)]))
+                    addedStyles.insert(labelStyle)
+                }
+                if cityBusLabels[bus.id] == nil {
+                    let option = PoiOptions(styleID: labelStyle, poiID: "city-bus-label-\(bus.id)")
+                    option.rank = 411; option.clickable = false
+                    cityBusLabels[bus.id] = layer.addPoi(option: option, at: point)
+                }
+                cityBusLabels[bus.id]?.position = point
+                showLabels ? cityBusLabels[bus.id]?.show() : cityBusLabels[bus.id]?.hide()
             }
         }
 
-        static func cityBusImage(_ number: String) -> UIImage {
+        static let cityBusGreen = UIColor(red: 0x16 / 255, green: 0x84 / 255, blue: 0x48 / 255, alpha: 1)
+
+        /// 셔틀 그림(흰 몸통)에 초록을 곱해 칠한다. 창·바퀴 같은 어두운 부분은 그대로 남는다.
+        static let cityBusVehicleImage: UIImage = {
+            let rect = CGRect(x: 0, y: 0, width: 18, height: 27)
+            return UIGraphicsImageRenderer(size: rect.size).image { ctx in
+                guard let bus = UIImage(named: "CampusShuttle") else { return }
+                bus.draw(in: rect)
+                cityBusGreen.setFill(); ctx.fill(rect, blendMode: .multiply)
+                bus.draw(in: rect, blendMode: .destinationIn, alpha: 1)
+            }
+        }()
+
+        /// 아이콘(높이 27) 아래에 오도록 위쪽을 비워 둔 번호 알약. 앵커는 이미지 위쪽 가운데.
+        static func cityBusLabelImage(_ number: String) -> UIImage {
             let text = NSAttributedString(string: number, attributes: [
-                .font: UIFont.systemFont(ofSize: 12, weight: .heavy), .foregroundColor: UIColor.white])
-            let size = CGSize(width: ceil(text.size().width) + 26, height: 22)
+                .font: UIFont.systemFont(ofSize: 11, weight: .heavy), .foregroundColor: UIColor.white])
+            let gap: CGFloat = 15, pill = CGSize(width: ceil(text.size().width) + 12, height: 17)
             let format = UIGraphicsImageRendererFormat(); format.scale = 2  // 다른 지도 핀과 같은 배율
-            return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-                let shape = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1), cornerRadius: 10)
-                UIColor(red: 0x16 / 255, green: 0x84 / 255, blue: 0x48 / 255, alpha: 1).setFill(); shape.fill()
+            return UIGraphicsImageRenderer(size: CGSize(width: pill.width, height: gap + pill.height), format: format).image { _ in
+                let shape = UIBezierPath(roundedRect: CGRect(x: 0, y: gap, width: pill.width, height: pill.height).insetBy(dx: 0.75, dy: 0.75),
+                                         cornerRadius: pill.height / 2)
+                cityBusGreen.setFill(); shape.fill()
                 UIColor.white.setStroke(); shape.lineWidth = 1.5; shape.stroke()
-                UIImage(systemName: "bus.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold))?
-                    .withTintColor(.white, renderingMode: .alwaysOriginal).draw(at: CGPoint(x: 6, y: 5))
-                text.draw(at: CGPoint(x: 20, y: (size.height - text.size().height) / 2))
+                text.draw(at: CGPoint(x: 6, y: gap + (pill.height - text.size().height) / 2))
             }
         }
 
@@ -841,7 +885,7 @@ struct KakaoMapView: UIViewRepresentable {
                 .filter { $0.1 <= radius }
                 .min { $0.1 < $1.1 }
             // 시내버스 마커는 가장 위 레이어라 먼저 판정한다. 마커 가로폭을 감안해 반경을 넓힌다.
-            if kakaoMap.zoomLevel >= Self.minShuttleLevel, let busHit = (parent.cityBus?.vehicles ?? [])
+            if kakaoMap.zoomLevel >= minCityBusLevel, let busHit = (parent.cityBus?.vehicles ?? [])
                 .map({ ($0.id, dist((probe.latitude, probe.longitude), ($0.coordinate.latitude, $0.coordinate.longitude))) })
                 .filter({ $0.1 <= radius * 1.5 })
                 .min(by: { $0.1 < $1.1 }) {

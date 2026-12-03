@@ -31,7 +31,7 @@ struct CityBusSnapshot {
 
 enum CityBusFeed {
     static let staleSeconds = 90.0
-    static let pollSeconds = 20.0
+    static let pollSeconds = 10.0  // 원본 차량 위치는 대개 10~20초마다 갱신된다(2026-12 실측)
     struct Failure: Error { let reason: String }
 
     private static func formatter(_ format: String) -> DateFormatter {
@@ -128,5 +128,82 @@ struct CityBusState {
         }
         if failed { return "위치를 불러오지 못했어요 · 재연결 중" }
         return checkedAt == nil ? "실시간 위치 확인 중" : "제공된 차량 위치가 없어요"
+    }
+}
+
+/// 55xx 노선의 도로 좌표(서울시 버스 지도 경로, Resources/city_bus_paths.json). 버스를 이 선 위로만 움직인다.
+/// 경로는 기점→회차→기점 한 바퀴이며, 끝점과 시작점을 이어 고리로 다룬다.
+struct CityBusPath {
+    let points: [CampusCoordinate]
+    private let starts: [Double]   // 각 점까지의 누적 거리(m)
+    let length: Double             // 닫는 구간까지 포함한 한 바퀴 길이
+
+    /// 도로에서 이보다 멀리 떨어진 관측은 경로로 붙이지 않는다(우회·데이터 오류).
+    static let snapRadius = 40.0
+    /// 이만큼 뒤로 물러난 관측은 GPS 흔들림으로 보고 거의 제자리로 친다.
+    static let backwardTolerance = 50.0
+
+    init?(points: [CampusCoordinate]) {
+        guard points.count >= 2, points.allSatisfy(\.isValid) else { return nil }
+        var starts = [0.0]
+        for (a, b) in zip(points, points.dropFirst()) { starts.append(starts.last! + a.distance(to: b)) }
+        self.points = points
+        self.starts = starts
+        self.length = starts.last! + points.last!.distance(to: points[0])
+        guard length > 0 else { return nil }
+    }
+
+    static let all: [String: CityBusPath] = {
+        struct File: Decodable { let routes: [String: [[Double]]] }
+        guard let url = PlaceResources.bundle.url(forResource: "city_bus_paths", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let file = try? JSONDecoder().decode(File.self, from: data) else { return [:] }
+        return file.routes.compactMapValues { raw in
+            CityBusPath(points: raw.compactMap { $0.count == 2 ? CampusCoordinate(latitude: $0[0], longitude: $0[1]) : nil })
+        }
+    }()
+
+    /// a에서 경로 진행 방향으로 b까지 가는 거리(0..<length).
+    func forward(from a: Double, to b: Double) -> Double {
+        let d = (b - a).truncatingRemainder(dividingBy: length)
+        return d < 0 ? d + length : d
+    }
+
+    func coordinate(at distance: Double) -> CampusCoordinate {
+        let s = forward(from: 0, to: distance)
+        var lo = 0, hi = starts.count - 1          // 마지막 starts[i] <= s 인 i
+        while lo < hi { let mid = (lo + hi + 1) / 2; if starts[mid] <= s { lo = mid } else { hi = mid - 1 } }
+        let a = points[lo], b = points[(lo + 1) % points.count]
+        let segment = (lo + 1 < starts.count ? starts[lo + 1] : length) - starts[lo]
+        let t = segment > 0 ? min(1, (s - starts[lo]) / segment) : 0
+        return CampusCoordinate(latitude: a.latitude + (b.latitude - a.latitude) * t,
+                                longitude: a.longitude + (b.longitude - a.longitude) * t)
+    }
+
+    /// 관측 좌표를 경로 위 거리로 바꾼다. 같은 도로를 오가는 구간이 겹치므로, 직전 위치(after)가 있으면
+    /// 그 앞쪽 후보를 고른다. 조금 뒤로 흔들린 관측은 거의 제자리로 본다.
+    func locate(_ c: CampusCoordinate, after hint: Double? = nil) -> Double? {
+        let cosLat = cos(c.latitude * .pi / 180)
+        func xy(_ p: CampusCoordinate) -> (Double, Double) {
+            ((p.longitude - c.longitude) * 111195 * cosLat, (p.latitude - c.latitude) * 111195)
+        }
+        var best: (key: Double, s: Double)?
+        for i in points.indices {
+            let (ax, ay) = xy(points[i]), (bx, by) = xy(points[(i + 1) % points.count])
+            let dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy
+            let t = len2 > 0 ? min(1, max(0, -(ax * dx + ay * dy) / len2)) : 0
+            let offset = hypot(ax + dx * t, ay + dy * t)
+            guard offset <= Self.snapRadius else { continue }
+            let s = starts[i] + sqrt(len2) * t
+            // 도로에서 떨어진 거리 + 직전 위치에서 달려야 했을 거리(뒤로 가면 두 배)를 함께 본다.
+            // 겹치는 반대 방향 도로는 한참 돌아가야 닿으므로 밀려난다.
+            var key = offset
+            if let hint {
+                let ahead = forward(from: hint, to: s)
+                key += 0.25 * (ahead > length - Self.backwardTolerance ? 2 * (length - ahead) : ahead)
+            }
+            if best == nil || key < best!.key { best = (key, s) }
+        }
+        return best?.s
     }
 }

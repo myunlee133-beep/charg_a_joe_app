@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum BuildingDesign {
-    static let green = Color(hex: 0x00866b)
-    static let mint = Color(hex: 0xe5f5ef)
-    static let line = Color(hex: 0xe4eae7)
-    static let canvas = Color(hex: 0xf8faf9)
+    static let green = Theme.brand
+    static let mint = Theme.brandSurface
+    static let line = Theme.line
+    static let canvas = Theme.bgSecondary
 }
 
 struct BuildingSurface<Content: View>: View {
@@ -12,9 +12,9 @@ struct BuildingSurface<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var body: some View {
         content().padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(BuildingDesign.line.opacity(0.8)))
-            .shadow(color: .black.opacity(0.025), radius: 7, y: 3)
+            .background(Theme.bgPrimary, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line))
+            .shadow(color: .black.opacity(0.10), radius: 1, y: 1)
     }
 }
 
@@ -37,13 +37,13 @@ struct BuildingHeroPhoto: View {
                     .padding(.horizontal, 10).padding(.vertical, 6).background(.black.opacity(0.5), in: Capsule()).padding(10)
             }
         }
-        .frame(height: height).clipShape(RoundedRectangle(cornerRadius: 20))
+        .frame(height: height).clipShape(RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .ignore).accessibilityLabel(building.name + (photo == nil ? " 사진 미등록" : " 공식 건물 사진"))
         .accessibilityAddTraits(.isImage)
     }
     private var placeholder: some View {
         ZStack {
-            LinearGradient(colors: [BuildingDesign.mint, Color(uiColor: .secondarySystemGroupedBackground)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Theme.fill
             VStack(spacing: 8) {
                 Image(systemName: "building.2").font(.system(size: 38, weight: .light)).foregroundStyle(BuildingDesign.green.opacity(0.7))
                 Text("건물 사진 준비 중").font(.caption).foregroundStyle(.secondary)
@@ -60,15 +60,15 @@ struct BuildingDirectionsBanner: View {
             DirectionsButton(destination: url, name: building.name) {
                 HStack(spacing: 12) {
                     Image(systemName: "location").font(.title2)
-                    Text("길찾기").font(.headline).fixedSize(horizontal: true, vertical: false)
+                    Text("여기로 길찾기").font(.uiBodySemibold).fixedSize(horizontal: true, vertical: false)
                     Image(systemName: "chevron.right").font(.subheadline.weight(.semibold))
                     Spacer()
                     if !typeSize.isAccessibilitySize {
-                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 38, weight: .light)).opacity(0.3).accessibilityHidden(true)
+                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 30, weight: .light)).opacity(0.35).accessibilityHidden(true)
                     }
                 }
-                .foregroundStyle(BuildingDesign.green).padding(.horizontal, 20).frame(minHeight: 58)
-                .background(LinearGradient(colors: [BuildingDesign.mint, Color(hex: 0xc8eade)], startPoint: .leading, endPoint: .trailing), in: RoundedRectangle(cornerRadius: 18))
+                .foregroundStyle(.white).padding(.horizontal, 20).frame(minHeight: 52)
+                .background(Theme.brand, in: RoundedRectangle(cornerRadius: 14))
             }
             .accessibilityIdentifier("building.directions")
         }

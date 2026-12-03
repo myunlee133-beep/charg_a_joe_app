@@ -62,7 +62,7 @@ struct BigLabel: View {
         case .orangeFill: .cjOrangeText
         case .orangeLine: .cjOrangeText
         case .tealFill: .white
-        case .tealLine: .cjTealText
+        case .tealLine: Theme.brand
         }
     }
     private var bg: Color {
@@ -75,17 +75,17 @@ struct BigLabel: View {
     private var stroke: Color? {
         switch style {
         case .orangeLine: .cjOrangeText
-        case .tealLine: .cjTealText
+        case .tealLine: Theme.brandLine
         default: nil
         }
     }
     var body: some View {
         Text(text)
-            .font(.body.weight(.bold))
+            .font(.uiBodySemibold)
             .foregroundStyle(fg)
-            .frame(maxWidth: .infinity, minHeight: 52)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background(bg, in: RoundedRectangle(cornerRadius: 14))
-            .overlay { if let s = stroke { RoundedRectangle(cornerRadius: 14).stroke(s, lineWidth: 1.5) } }
+            .overlay { if let s = stroke { RoundedRectangle(cornerRadius: 14).strokeBorder(s, lineWidth: 1) } }
     }
 }
 
@@ -93,9 +93,9 @@ struct Badge: View {
     let text: String
     let color: Color
     var body: some View {
-        Text(text).font(.caption).foregroundStyle(color)
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        Text(text).font(.uiCaption).foregroundStyle(color)
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -126,7 +126,7 @@ struct SwipeSheet<Header: View, Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 Button { step(up: detent != .expanded) } label: {
-                    Capsule().fill(Color.cjHandle).frame(width: 40, height: 4)
+                    Capsule().fill(Theme.fillStrong).frame(width: 40, height: 4)
                         .frame(maxWidth: .infinity).frame(height: 20).contentShape(Rectangle())
                 }
                 .accessibilityLabel(detent == .expanded ? "시트 접기" : "시트 펼치기")
@@ -136,16 +136,16 @@ struct SwipeSheet<Header: View, Content: View>: View {
             .gesture(DragGesture(minimumDistance: 12).onEnded { step(up: $0.translation.height < 0) })
             if detent != .collapsed { content }
         }
-        .padding(.horizontal, 18).padding(.bottom, 8)
+        .padding(.horizontal, 20).padding(.bottom, 8)
         .frame(height: detent == .expanded ? expandedHeight : detent == .normal ? normalHeight : nil, alignment: .top)
         .frame(maxWidth: .infinity)
-        .background(Color.cjSurface, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24))
-        .shadow(color: .black.opacity(0.13), radius: 10, y: -3)
+        .background(Theme.bgPrimary, in: UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
+        .uiShadowSheet()
     }
 }
 
 extension View {
     func field() -> some View {
-        padding(12).overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.cjLine, lineWidth: 1.5))
+        padding(12).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line, lineWidth: 1))
     }
 }
