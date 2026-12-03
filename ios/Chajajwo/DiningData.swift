@@ -142,8 +142,9 @@ struct DiningData: Codable {
     }
 
     /// foodCourt: nil이면 건물 전체, true/false면 푸드코트 매장만/일반 식당만.
-    private func restaurants(in place: Place, foodCourt: Bool? = nil) -> [Restaurant] {
-        restaurants.filter { $0.building == place.building && (foodCourt == nil || Self.isFoodCourt($0.unit) == foodCourt) }
+    private func restaurants(in place: Place, foodCourt: Bool? = nil, unitPrefix: String? = nil) -> [Restaurant] {
+        restaurants.filter { $0.building == place.building && (foodCourt == nil || Self.isFoodCourt($0.unit) == foodCourt)
+            && (unitPrefix.map($0.unit.hasPrefix) ?? true) }
     }
 
     func hasUnits(in place: Place, foodCourt: Bool) -> Bool { !restaurants(in: place, foodCourt: foodCourt).isEmpty }
@@ -184,8 +185,7 @@ struct DiningData: Codable {
 
     /// 식당 탭에 보여 줄 메뉴: 그 끼니 메뉴와 푸드코트 상시 메뉴에 식당 탭 노출 규칙을 적용한 것.
     func tabMenus(for place: Place, on date: Date, meal: DiningMeal) -> [Menu] {
-        guard !DiningMenuPolicy.hidesMenus(building: place.building) else { return [] }
-        return (menus(for: place, on: date, meal: meal) + foodCourtMenus(for: place, on: date).flatMap(\.menus))
+        (menus(for: place, on: date, meal: meal) + foodCourtMenus(for: place, on: date).flatMap(\.menus))
             .filter { DiningMenuPolicy.shows(unit: $0.unit, name: $0.name, priceWon: $0.priceWon) }
     }
 
@@ -201,8 +201,8 @@ struct DiningData: Codable {
     }
 
     /// 건물 안 식당들의 운영 구간을 합친 시간표. 구간이 하나도 없으면 휴관 또는 "업데이트 필요".
-    func hours(for place: Place, on date: Date, foodCourt: Bool? = nil) -> String {
-        let schedules = restaurants(in: place, foodCourt: foodCourt).map { r -> String in
+    func hours(for place: Place, on date: Date, foodCourt: Bool? = nil, unitPrefix: String? = nil) -> String {
+        let schedules = restaurants(in: place, foodCourt: foodCourt, unitPrefix: unitPrefix).map { r -> String in
             switch Self.calendar.component(.weekday, from: date) {
             case 1: r.holidayHours
             case 7: r.saturdayHours
@@ -220,8 +220,8 @@ struct DiningData: Codable {
         return schedule == Self.updateNeeded ? schedule : schedule.split(separator: " ").joined(separator: " · ").replacingOccurrences(of: "-", with: "–")
     }
 
-    func hours(for place: Place, on date: Date, meal: DiningMeal) -> String {
-        let schedule = hours(for: place, on: date, foodCourt: false)
+    func hours(for place: Place, on date: Date, meal: DiningMeal, foodCourt: Bool = false, unitPrefix: String? = nil) -> String {
+        let schedule = hours(for: place, on: date, foodCourt: foodCourt, unitPrefix: unitPrefix)
         if schedule == "휴관" { return "휴무" }
         if schedule == Self.updateNeeded { return schedule }
         let ranges = schedule.split(separator: " ").filter { range in

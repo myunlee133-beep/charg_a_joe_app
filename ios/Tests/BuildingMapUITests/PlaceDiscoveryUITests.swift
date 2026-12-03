@@ -114,7 +114,7 @@ final class PlaceDiscoveryUITests: XCTestCase {
         app.buttons["building-explorer.close"].tap()
         app.buttons["main-tab-식당"].tap()
         XCTAssertTrue(app.buttons["dining.meal.LUNCH"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["dining.row.meal-75-1동"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["dining.row.meal-75-1동#duremidam"].firstMatch.exists)
         XCTAssertTrue(app.buttons["dining.cafes"].exists)
         capture(app, "07-original-restaurant")
         app.buttons["dining.cafes"].tap()
